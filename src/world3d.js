@@ -584,9 +584,9 @@ const T = (x, z, s = 1, r = Math.random() * 6.28) =>
 // Speed follows the real wind from Open-Meteo.
 const wind = { value: 0 };
 // where the player's chest is: tree leaves between the camera and this point fade out (dithered), so a tree never hides you
-const see = { value: new THREE.Vector3(0, -100, 0) };
+const see = new THREE.Vector3(), seeRay = { value: new THREE.Vector3(0, -1, 0) }, seeLen = { value: 0 }; // ray camera→chest, set once a frame
 const seeThrough = (sh) => {
-  sh.uniforms.uSee = see;
+  Object.assign(sh.uniforms, { uRay: seeRay, uLen: seeLen });
   sh.vertexShader = `varying vec3 vCutW;\n${sh.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
   {
     vec4 cw = vec4(transformed, 1.0);
@@ -595,12 +595,11 @@ const seeThrough = (sh) => {
     #endif
     vCutW = (modelMatrix * cw).xyz;
   }`);
-  sh.fragmentShader = `uniform vec3 uSee;\nvarying vec3 vCutW;\n${sh.fragmentShader}`.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  sh.fragmentShader = `uniform vec3 uRay;\nuniform float uLen;\nvarying vec3 vCutW;\n${sh.fragmentShader}`.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   {
-    vec3 ray = uSee - cameraPosition; float len = length(ray); ray /= len;
-    float t = dot(vCutW - cameraPosition, ray), d = length(vCutW - cameraPosition - ray * t);
-    float hole = smoothstep(1.35, 0.75, d) * step(0.0, t) * smoothstep(len - 0.1, len - 1.0, t);
-    if (hole > fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;
+    vec3 rel = vCutW - cameraPosition; float t = dot(rel, uRay), d = length(rel - uRay * t);
+    float hole = (1.0 - smoothstep(0.75, 1.35, d)) * step(0.0, t) * (1.0 - smoothstep(uLen - 1.0, uLen - 0.1, t));
+    if (hole > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; // cheap screen dither
   }`);
 };
 function sway(material, amp, push = 0, cut = false) {
@@ -1193,7 +1192,6 @@ export function update(me, them, showThem, dt) {
     }
   }
   const mp = P.me.g.position;
-  see.value.set(mp.x, mp.y + 1.0, mp.z);
   adapt();
   focus.lerp(mp, 1 - Math.exp(-12 * dt));
   const inside = inHouse(mp.x, mp.z);
@@ -1205,6 +1203,9 @@ export function update(me, them, showThem, dt) {
   if (sunsetOn && !close) camera.lookAt(focus.x - 8, focus.y + 1.4, focus.z);
   else camera.lookAt(focus.x + side, focus.y + (close ? (wide ? 1.0 : 0.62) : 1.1), focus.z);
   house.roof.visible = !inside;
+  seeRay.value.subVectors(see.set(mp.x, mp.y + 1.0, mp.z), camera.position);
+  seeLen.value = seeRay.value.length();
+  seeRay.value.divideScalar(seeLen.value || 1);
   frontFade += ((inside ? 0.18 : 1) - frontFade) * Math.min(1, dt * 6);
   mat.brickFront.opacity = frontFade;
   mat.brickFront.depthWrite = frontFade > 0.9;

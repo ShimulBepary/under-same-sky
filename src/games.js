@@ -177,6 +177,7 @@ export function init(c) {
   );
 
   function start(setup, local) {
+    if (setup.game === 'animals' ? !Object.hasOwn(ANIMALS, setup.animal) : !['hide', 'fish', 'sunset', 'swing', 'slide'].includes(setup.game)) return;
     end(false);
     if (local) send({ t: 'game', ...setup, seeker: setup.seeker === 'me' ? 'you' : setup.seeker });
     if (setup.game === 'hide') hideStart(setup.seeker === 'me');
@@ -184,7 +185,7 @@ export function init(c) {
     else if (setup.game === 'sunset') sunsetStart(local ? -0.45 : 0.45); // the other person takes the other seat
     else if (setup.game === 'swing') swingStart(local ? 'ride' : 'push'); // whoever sits, the other one pushes
     else if (setup.game === 'slide') slideStart();
-    else if (ANIMALS[setup.animal]) becomeAnimal(setup.animal);
+    else becomeAnimal(setup.animal);
   }
 
   // ---------- fishing together ----------
@@ -497,7 +498,8 @@ export function init(c) {
       panel.hidden = !!g.mode || Math.hypot(mx - SIGN.x, mz - SIGN.z) > 2.6;
       const at = SPOTS.find(([, p, r]) => Math.hypot(mx - p.x, mz - p.z) < r);
       spot.hidden = !!g.mode || !at;
-      if (at && spotKind !== at[0]) [spotKind, spotP.textContent, spotB.textContent] = [at[0], at[3], at[4]];
+      if (!at) spotKind = null;
+      else if (spotKind !== at[0]) [spotKind, spotP.textContent, spotB.textContent] = [at[0], at[3], at[4]];
       map.hidden = g.mode === 'hide'; // no map in hide and seek: no peeking
       if (!map.hidden && (mapT += dt) > 0.1) (mapT = 0), drawMap();
       const moving = Math.hypot(mx - lastM[0], mz - lastM[1]) > 0.001;
@@ -541,7 +543,7 @@ export function init(c) {
     },
     onData(m) {
       if (m.game === 'hide') start({ game: 'hide', seeker: m.seeker === 'you' ? 'me' : 'them' }, false);
-      else if (m.game === 'animals' && ANIMALS[m.animal]) start({ game: 'animals', animal: m.animal }, false);
+      else if (m.game === 'animals') start({ game: 'animals', animal: m.animal }, false);
       else if (m.game === 'hide-over' && g.mode === 'hide') hideOver(!!m.found, true);
       else if (m.game === 'fish' || m.game === 'sunset' || m.game === 'swing') start({ game: m.game }, false);
       else if (m.game === 'swing-push' && g.mode === 'swing') push('them');
