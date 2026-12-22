@@ -119,6 +119,7 @@ export function init(c) {
     ['swing', SWING, 2.8, 'The old swing set', '🌤️ Sit on the swing, get pushed'],
   ];
   spotB.addEventListener('click', () => {
+    if (!spotKind) return; // tapped as the button faded out: you already walked away
     if (them.el.hidden) return toast('Your person is not here yet');
     start({ game: spotKind }, true);
   });
@@ -183,7 +184,7 @@ export function init(c) {
     else if (setup.game === 'sunset') sunsetStart(local ? -0.45 : 0.45); // the other person takes the other seat
     else if (setup.game === 'swing') swingStart(local ? 'ride' : 'push'); // whoever sits, the other one pushes
     else if (setup.game === 'slide') slideStart();
-    else becomeAnimal(setup.animal);
+    else if (ANIMALS[setup.animal]) becomeAnimal(setup.animal);
   }
 
   // ---------- fishing together ----------

@@ -500,6 +500,11 @@ if (PAINTED) {
   const mirror = mesh(new THREE.CircleGeometry(0.28, 28), new THREE.MeshBasicMaterial({ color: 0xcfefff }), x + 3.33, 1.45, z0 + 1.6, house);
   mirror.rotation.y = -Math.PI / 2;
 }
+{ // walls, roof and furniture open up when they stand between the camera and you, like the trees; floors and rugs stay
+  const cut = new Set();
+  house.traverse((o) => o.isMesh && o.castShadow && cut.add(o.material));
+  cut.forEach((m) => Object.assign(m, { onBeforeCompile: (sh) => seeThrough(sh), customProgramCacheKey: () => 'cut' })); // seeThrough is defined further down
+}
 const homeLight = new THREE.PointLight(0xffb070, 0, 9, 1.6);
 homeLight.position.set(HOUSE.x, 2.4, HOUSE.z);
 scene.add(homeLight);
@@ -578,9 +583,30 @@ const T = (x, z, s = 1, r = Math.random() * 6.28) =>
 // wind: plants bend more the higher a vertex is; each plant gets its own phase from where it stands.
 // Speed follows the real wind from Open-Meteo.
 const wind = { value: 0 };
-function sway(material, amp, push = 0) {
+// where the player's chest is: tree leaves between the camera and this point fade out (dithered), so a tree never hides you
+const see = { value: new THREE.Vector3(0, -100, 0) };
+const seeThrough = (sh) => {
+  sh.uniforms.uSee = see;
+  sh.vertexShader = `varying vec3 vCutW;\n${sh.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
+  {
+    vec4 cw = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      cw = instanceMatrix * cw;
+    #endif
+    vCutW = (modelMatrix * cw).xyz;
+  }`);
+  sh.fragmentShader = `uniform vec3 uSee;\nvarying vec3 vCutW;\n${sh.fragmentShader}`.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  {
+    vec3 ray = uSee - cameraPosition; float len = length(ray); ray /= len;
+    float t = dot(vCutW - cameraPosition, ray), d = length(vCutW - cameraPosition - ray * t);
+    float hole = smoothstep(1.35, 0.75, d) * step(0.0, t) * smoothstep(len - 0.1, len - 1.0, t);
+    if (hole > fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;
+  }`);
+};
+function sway(material, amp, push = 0, cut = false) {
   const m = material.clone();
   m.onBeforeCompile = (sh) => {
+    if (cut) seeThrough(sh);
     sh.uniforms.uWind = wind;
     sh.vertexShader = `uniform float uWind;\n${sh.vertexShader}`.replace(
       '#include <begin_vertex>',
@@ -596,15 +622,15 @@ function sway(material, amp, push = 0) {
       transformed.z += cos(uWind * 1.1 + wp.y * 0.3) * k * 0.6;`,
     );
   };
-  m.customProgramCacheKey = () => `sway${amp}_${push}`;
+  m.customProgramCacheKey = () => `sway${amp}_${push}${cut ? '_cut' : ''}`;
   return m;
 }
-function instances(src, list, cast = true, amp = 0) {
+function instances(src, list, cast = true, amp = 0, cut = false) {
   if (!src || !list.length) return;
   src.updateMatrixWorld(true);
   src.traverse((o) => {
     if (!o.isMesh) return;
-    const im = new THREE.InstancedMesh(o.geometry, amp ? sway(o.material, amp) : o.material, list.length);
+    const im = new THREE.InstancedMesh(o.geometry, amp ? sway(o.material, amp, 0, cut) : o.material, list.length);
     list.forEach((m, i) => im.setMatrixAt(i, m.clone().multiply(o.matrixWorld)));
     im.castShadow = cast;
     im.receiveShadow = true;
@@ -625,8 +651,8 @@ function scatter(n, rMin, rMax) {
 const lampLights = [];
 // ---------- painted nature: soft round trees, some blossom, rounded hedge, flowers (light enough for phones) ----------
 const toonMat = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: RAMP });
-const inkOf = (mesh, amp, push = 0.05) => { // back-face shell = hand-drawn outline that bends with the wind
-  const h = new THREE.InstancedMesh(mesh.geometry, sway(new THREE.MeshBasicMaterial({ color: 0x243b2a, side: THREE.BackSide }), amp, push), mesh.count);
+const inkOf = (mesh, amp, push = 0.05, cut = false) => { // back-face shell = hand-drawn outline that bends with the wind
+  const h = new THREE.InstancedMesh(mesh.geometry, sway(new THREE.MeshBasicMaterial({ color: 0x243b2a, side: THREE.BackSide }), amp, push, cut), mesh.count);
   h.instanceMatrix = mesh.instanceMatrix;
   h.computeBoundingSphere();
   scene.add(h);
@@ -638,7 +664,7 @@ function paintLeaves(g, y0, y1) { // sunlit gold tops, cool blue-green underside
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
-const leafMat = (c, amp) => sway(Object.assign(toonMat(c), { vertexColors: true }), amp);
+const leafMat = (c, amp) => sway(Object.assign(toonMat(c), { vertexColors: true }), amp, 0, true);
 function blobTree() {
   const bark = (g) => g.toNonIndexed();
   const trunk = mergeGeometries([
@@ -657,7 +683,8 @@ function blobTree() {
 }
 function instTree(list, cast) {
   const { trunk, crown } = blobTree(), n = list.length;
-  const tm = new THREE.InstancedMesh(trunk, toonMat(0x8a5a3c), n), cm = new THREE.InstancedMesh(crown, leafMat(0xffffff, 0.03), n);
+  const bark = Object.assign(toonMat(0x8a5a3c), { onBeforeCompile: seeThrough, customProgramCacheKey: () => 'barkcut' });
+  const tm = new THREE.InstancedMesh(trunk, bark, n), cm = new THREE.InstancedMesh(crown, leafMat(0xffffff, 0.03), n);
   const greens = [0x6cc84a, 0x58b84c, 0x8ad44f, 0x4fae5a], blossom = [0xffa3c4, 0xffbcd6];
   list.forEach((m, i) => {
     tm.setMatrixAt(i, m);
@@ -665,7 +692,7 @@ function instTree(list, cast) {
     cm.setColorAt(i, new THREE.Color(i % 5 === 0 ? blossom[i % 2] : greens[i % greens.length]));
   });
   for (const o of [tm, cm]) Object.assign(o, { castShadow: cast, receiveShadow: true }), o.computeBoundingSphere(), scene.add(o);
-  if (cast) inkOf(cm, 0.03, 0.06);
+  if (cast) inkOf(cm, 0.03, 0.06, true);
 }
 // places that must stay open: pond and its fishing bank, the sunset bench, the games sign
 const CLEAR = [[-13, 13, 8], [-21.5, 2, 4], [-3.5, -1.2, 2.5]];
@@ -748,7 +775,7 @@ const ready = (async () => {
     for (const [x, z] of [[-9, 9], [14, 22], [-21, -20]]) (place(stump, x, z, rnd(0, 6), 1.1), addCircle(x, z, 0.35, 0.4));
     // the tree's leaf texture reads grey-silver; push it towards a fuller summer green
     tree?.traverse((o) => o.material?.name?.includes('leaves') && o.material.color.setRGB(0.55, 0.78, 0.42));
-    instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012);
+    instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012, true);
     trees.forEach(([x, z]) => addCircle(x, z, 0.5));
     [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW, 0.04));
     instances(grass, scatter(LOW ? 350 : 1400, 2, 31).map(([x, z]) => T(x, z, rnd(0.8, 1.5))), false, 0.18);
@@ -1166,6 +1193,7 @@ export function update(me, them, showThem, dt) {
     }
   }
   const mp = P.me.g.position;
+  see.value.set(mp.x, mp.y + 1.0, mp.z);
   adapt();
   focus.lerp(mp, 1 - Math.exp(-12 * dt));
   const inside = inHouse(mp.x, mp.z);
