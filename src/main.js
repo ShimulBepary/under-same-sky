@@ -1,5 +1,6 @@
 import Peer from 'peerjs';
 import { sanitizeImagine, sanitizeItems, fallbackImagine, fallbackPostcard } from '../lib/sanitize.js';
+import { sanitizeLook, DEFAULTS, SKINS, HAIR_COLORS, CLOTH_COLORS, HAIR, TOPS, BOTTOMS } from '../lib/look.js';
 
 // The same game logic drives the 2D park (play.html) and the 3D park (world.html, data-mode="3d").
 const R3 = document.body.dataset.mode === '3d';
@@ -379,6 +380,7 @@ function wire(conn) {
     status('Together 💛');
     say(them, 'Hi you 💛');
     send({ t: 'hello', items: state.items, x: me.x, y: me.y });
+    send({ t: 'look', look: myLook });
   });
   conn.on('data', onData);
   conn.on('close', () => {
@@ -403,6 +405,7 @@ function onData(m) {
     if (!state.items.length) addItems(sanitizeItems(m.items, 100));
     if (Number.isFinite(m.x)) [them.x, them.y] = [m.x, m.y];
   } else if (m.t === 'postcard' && typeof m.text === 'string') showPostcard(m.text.slice(0, 400));
+  else if (m.t === 'look') view?.setLook('them', sanitizeLook(m.look));
 }
 
 function host() {
@@ -441,31 +444,108 @@ function begin(mode) {
     them.el.hidden = false;
     them.el.querySelector('.label').textContent = 'AI partner';
     status('Playing with an AI partner');
+    view?.setLook('them', partnerFor(myLook));
     setTimeout(() => say(them, 'Hey! Come find me 💛'), 600);
   }
 }
-$('#try').addEventListener('click', () => begin('solo'));
-$('#invite').addEventListener('click', () => (begin('host'), host()));
+// ---------- character creator (3D): first visit opens it before the park; 👤 Look reopens it ----------
+const LOOK_KEY = 'samesky.look';
+let myLook;
+try {
+  myLook = sanitizeLook(JSON.parse(localStorage.getItem(LOOK_KEY)) ?? DEFAULTS.him);
+} catch {
+  myLook = sanitizeLook(DEFAULTS.him);
+}
+const partnerFor = (l) => DEFAULTS[l.body === 'him' ? 'her' : 'him'];
+const LABEL = { simpleparted: 'Parted', buzzed: 'Buzzed', long: 'Long', none: 'None', buns: 'Buns', buzzedfemale: 'Pixie', tee: 'T-shirt', longsleeve: 'Long sleeves', trousers: 'Trousers', shorts: 'Shorts' };
+const SW_NAME = { skin: 'Skin tone', hairColor: 'Hair colour', topColor: 'Top colour', bottomColor: 'Bottoms colour', shoes: 'Shoe colour' };
+const swatches = (k, list) => list.map((c, i) => `<button type="button" class="sw" style="--c:${c}" data-k="${k}" data-v="${i}" aria-label="${SW_NAME[k]} ${i + 1}" aria-pressed="${myLook[k] === i}"></button>`).join('');
+const chips = (k, list, label = (v) => LABEL[v]) => list.map((v) => `<button type="button" class="chip" data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${myLook[k] === v}">${label(v)}</button>`).join('');
+const row = (title, inner) => `<fieldset><legend>${title}</legend><div class="pick">${inner}</div></fieldset>`;
+function renderMaker() {
+  document.querySelectorAll('[data-body]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.body === myLook.body));
+  $('#maker-opts').innerHTML = [
+    row('Skin', swatches('skin', SKINS)),
+    row('Hair', chips('hair', HAIR[myLook.body])),
+    row('Hair colour', swatches('hairColor', HAIR_COLORS)),
+    myLook.body === 'him' ? row('Beard', chips('beard', [false, true], (v) => (v ? 'Beard' : 'Clean')) ) : '',
+    row('Top', chips('top', TOPS, (v) => LABEL[v === 'long' ? 'longsleeve' : v]) + swatches('topColor', CLOTH_COLORS)),
+    row('Bottoms', chips('bottom', BOTTOMS) + swatches('bottomColor', CLOTH_COLORS)),
+    row('Shoes', swatches('shoes', CLOTH_COLORS)),
+    row('Height', `<input type="range" min="0.9" max="1.06" step="0.01" value="${myLook.height}" data-k="height" aria-label="Height" />`),
+  ].join('');
+}
+function setMyLook(next) {
+  myLook = sanitizeLook(next);
+  view?.setLook('me', myLook);
+  if (state.mode === 'solo' || !state.mode) view?.setLook('them', partnerFor(myLook));
+  send({ t: 'look', look: myLook });
+  renderMaker();
+}
+let afterMaker = null;
+function openMaker(then) {
+  afterMaker = then;
+  state.making = true;
+  $('#maker').hidden = false;
+  document.body.classList.add('making');
+  view?.closeUp(true);
+  renderMaker();
+  $('#maker-done').focus();
+}
+$('#maker')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k], [data-body]');
+  if (!b) return;
+  if (b.dataset.body) {
+    const d = DEFAULTS[b.dataset.body];
+    return setMyLook({ ...myLook, body: d.body, hair: d.hair, beard: d.beard, height: d.height });
+  }
+  if (b.type !== 'range') setMyLook({ ...myLook, [b.dataset.k]: JSON.parse(b.dataset.v) });
+});
+$('#maker')?.addEventListener('change', (e) => e.target.dataset.k === 'height' && setMyLook({ ...myLook, height: Number(e.target.value) }));
+$('#maker-done')?.addEventListener('click', () => {
+  localStorage.setItem(LOOK_KEY, JSON.stringify(myLook));
+  $('#maker').hidden = true;
+  document.body.classList.remove('making');
+  state.making = false;
+  view?.closeUp(false);
+  const then = afterMaker;
+  afterMaker = null;
+  then?.();
+});
+$('#look-btn')?.addEventListener('click', () => openMaker());
+view?.setLook('me', myLook);
+view?.setLook('them', partnerFor(myLook));
+// First visit in 3D: make your character, then enter the park.
+const go = (mode, then) => {
+  if (R3 && !localStorage.getItem(LOOK_KEY)) {
+    $('#start').hidden = true;
+    return openMaker(() => (begin(mode), then?.()));
+  }
+  begin(mode);
+  then?.();
+};
+
+$('#try').addEventListener('click', () => go('solo'));
+$('#invite').addEventListener('click', () => go('host', host));
 $('#join').addEventListener('submit', (e) => {
   e.preventDefault();
   const code = $('#code').value.trim().toUpperCase();
   if (!/^[A-Z2-9]{6}$/.test(code)) return ($('#start-error').textContent = 'Enter the 6-character room code');
-  begin('guest');
-  join(code);
+  go('guest', () => join(code));
 });
 $('#code').addEventListener('input', () => ($('#start-error').textContent = ''));
 const params = new URLSearchParams(location.search);
 const roomParam = params.get('room');
 if (roomParam) $('#code').value = roomParam.toUpperCase().slice(0, 6);
-else if (params.get('start') === 'solo') begin('solo');
-else if (params.get('start') === 'invite') (begin('host'), host());
+else if (params.get('start') === 'solo') go('solo');
+else if (params.get('start') === 'invite') go('host', host);
 
 // ---------- loop ----------
 let last = performance.now(), sendT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (state.mode) {
+  if (state.mode && !state.making) {
     let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
     let dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
     const l = Math.hypot(dx, dy);
