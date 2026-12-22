@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
@@ -340,6 +341,9 @@ const swings = [];
 // ---------- Poly Haven models ----------
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const load = (n) => loader.loadAsync(`/3d/models/${n}.glb`).then((g) => g.scene).catch(() => null);
+// animated fox (Khronos glTF sample, clips: Survey, Walk, Run); loaded once, cloned per player
+let foxGltf = null;
+const foxReady = loader.loadAsync('/3d/models/fox.glb').then((g) => (foxGltf = g)).catch(() => null);
 function shadows(o, cast = true) {
   o.traverse((c) => c.isMesh && ((c.castShadow = cast), (c.receiveShadow = true)));
   return o;
@@ -514,6 +518,20 @@ function buildAnimal(kind, who) {
       return { pivot, sd };
     });
   }
+  if (kind === 'fox' && foxGltf) {
+    const m = cloneSkinned(foxGltf.scene);
+    const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    m.scale.setScalar(0.75 / size.y); // about 75 cm tall at the ears
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if (who === 'them') (o.material = o.material.clone()), o.material.color.setRGB(1, 0.85, 0.72);
+    });
+    g.add(m);
+    const mixer = new THREE.AnimationMixer(m), clip = (n) => mixer.clipAction(THREE.AnimationClip.findByName(foxGltf.animations, n));
+    rig = { mixer, idle: clip('Survey'), walk: clip('Walk'), run: clip('Run') };
+    rig.idle.play();
+  }
   return { g, ...rig };
 }
 
@@ -580,6 +598,8 @@ export function blocked(x, y, h = 0) {
 }
 export function setAnimal(who, kind) {
   const p = P[who];
+  p.want = kind;
+  if (kind === 'fox' && !foxGltf) return void foxReady.then(() => p.want === 'fox' && setAnimal(who, 'fox'));
   if (p.beast) p.body.remove(p.beast.g);
   p.beast = kind ? buildAnimal(kind, who) : null;
   if (p.beast) p.body.add(p.beast.g);
@@ -649,6 +669,11 @@ export function update(me, them, showThem, dt) {
     p.body.position.y = by;
     const b = p.beast; // animal limbs: legs swing, wings flap, caterpillar ripples
     if (b) {
+      if (b.mixer) {
+        const next = !moving ? b.idle : Math.hypot(dx, dz) / dt > 3 ? b.run : b.walk;
+        if (next !== b.cur) (b.cur && b.cur.fadeOut(0.2), next.reset().fadeIn(0.2).play(), (b.cur = next));
+        b.mixer.update(dt);
+      }
       b.legs?.forEach((l, i) => (l.rotation.x = moving ? Math.sin(time * 14 + (i % 3 ? Math.PI : 0)) * 0.6 : 0));
       b.wings?.forEach((w) => (w.pivot.rotation.z = w.sd * Math.sin(time * 18) * 0.8));
       b.segs?.forEach((sg, i) => (sg.position.y = 0.1 + (moving ? Math.max(0, Math.sin(time * 9 - i * 0.9)) * 0.06 : 0)));

@@ -47,6 +47,15 @@ const ANIMALS = {
       { text: 'Crack a shell on a rock: jump 3 times', kind: 'count', event: 'jump', n: 3 },
     ],
   },
+  fox: {
+    name: 'foxes', one: 'fox', emoji: '🦊', speed: 1.35, jump: 1.2,
+    intro: 'Red fox parents raise their cubs together.',
+    tasks: [
+      { text: 'Sneak up on the picnic table', kind: 'reach', at: { x: 5, z: 4 }, r: 2.5 },
+      { text: 'Pounce in the long grass: jump 3 times', kind: 'count', event: 'jump', n: 3 },
+      { text: 'Curl up in a den by the big rock (6 s)', kind: 'together', secs: 6, cond: (c) => c.close && c.near(-19, -3, 3.5) && !c.moving },
+    ],
+  },
   cat: {
     name: 'cats', one: 'cat', emoji: '🐈', speed: 1.3, jump: 1.25,
     intro: 'Cats climb anything and nap wherever it is warm.',
@@ -74,7 +83,7 @@ const ANIMALS = {
     ],
   },
 };
-const ROLL = ['wolf', 'swan', 'otter', 'cat', 'caterpillar'];
+const ROLL = ['wolf', 'fox', 'swan', 'otter', 'cat', 'caterpillar'];
 const BUSHES = [[-16, 9], [8, 12], [-8, -16], [14, 16], [-20, 12], [20, -6]];
 
 export function init(c) {
