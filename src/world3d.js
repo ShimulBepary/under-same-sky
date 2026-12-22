@@ -6,7 +6,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import * as SunCalcNS from 'suncalc';
 const SunCalc = SunCalcNS.default ?? SunCalcNS; // CommonJS package: works with either interop
@@ -40,7 +40,7 @@ if (ao) {
   composer.addPass(ao);
 }
 const bloom = new BloomEffect({ luminanceThreshold: 1, luminanceSmoothing: 0.25, intensity: 0.7, mipmapBlur: true, radius: 0.7 });
-composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new VignetteEffect({ offset: 0.32, darkness: 0.45 })));
+composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new HueSaturationEffect({ saturation: -0.14 }), new BrightnessContrastEffect({ contrast: 0.12 }), new VignetteEffect({ offset: 0.32, darkness: 0.45 })));
 let vw = 1, vh = 1;
 function resize() {
   const r = canvas.parentElement.getBoundingClientRect();
@@ -129,7 +129,7 @@ function updateSky(dt, focus) {
   SU.turbidity.value = 3 + weather.cloud * 8;
   SU.rayleigh.value = 1.2 + weather.cloud * 1.5;
   const day = clamp01(alt / 0.25 + 0.15);
-  const dim = 1 - 0.65 * weather.cloud;
+  const dim = 1 - 0.45 * weather.cloud;
   sun.intensity = 3.2 * day * dim;
   sun.color.setHSL(0.09, 0.7 * (1 - day) + 0.2, 0.55 + 0.4 * day);
   sun.position.copy(focus).addScaledVector(sunDir, 50);
@@ -160,7 +160,7 @@ function updateSky(dt, focus) {
   renderer.toneMappingExposure = night ? 1.1 : 0.42 + 0.25 * (1 - day);
   const fogC = night ? new THREE.Color(0x0b1026) : new THREE.Color(0xd7c4b8).lerp(new THREE.Color(0xc4d3e2), day).multiplyScalar(0.6 + 0.4 * dim);
   scene.fog.color.copy(fogC);
-  scene.fog.density = 0.006 + weather.cloud * 0.01 + (weather.rain ? 0.008 : 0) + (weather.fog ? 0.03 : 0);
+  scene.fog.density = 0.004 + weather.cloud * 0.006 + (weather.rain ? 0.008 : 0) + (weather.fog ? 0.03 : 0);
   windows.emissiveIntensity = night ? 2.2 : day < 0.5 ? 1 : 0.1;
   homeLight.intensity = night ? 6 : 0;
   lampLights.forEach((l) => (l.intensity = night ? 8 : 0));
@@ -211,7 +211,7 @@ function pbr(name, rx, ry, extra = {}) {
   return new THREE.MeshStandardMaterial({ map: t('diff', true), normalMap: t('nor'), roughnessMap: t('rough'), ...extra });
 }
 const mat = {
-  grass: pbr("aerial_grass_rock", 80, 80, { color: 0xa9c08e }),
+  grass: pbr("aerial_grass_rock", 80, 80, { color: 0xe2dcc4 }),
   path: pbr('cobblestone_01', 1, 8),
   pathX: pbr('cobblestone_01', 9, 1),
   brick: pbr('brick_wall_02', 2.5, 1.2),
@@ -236,6 +236,18 @@ function mesh(geo, m, x, y, z, parent = scene) {
   return o;
 }
 
+mat.grass.onBeforeCompile = (sh) => {
+  sh.vertexShader = 'varying vec2 vWxz;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;');
+  sh.fragmentShader = `varying vec2 vWxz;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+${sh.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment>
+  float n1 = vn(vWxz * 0.06) * 0.6 + vn(vWxz * 0.21) * 0.3 + vn(vWxz * 0.9) * 0.1;
+  vec3 tint = mix(vec3(0.7, 0.86, 0.55), vec3(1.1, 1.0, 0.7), smoothstep(0.35, 0.75, n1));
+  tint = mix(tint, vec3(0.75, 0.62, 0.48), smoothstep(0.68, 0.85, vn(vWxz * 0.13 + 7.0)) * 0.85);
+  diffuseColor.rgb *= tint;`);
+};
 const lawn = mesh(new THREE.PlaneGeometry(300, 300), mat.grass, 0, 0, 0);
 lawn.rotation.x = -Math.PI / 2;
 lawn.castShadow = false;
@@ -412,10 +424,21 @@ const ready = (async () => {
   );
   const trees = [...scatter(16, 19, 30), [-17, 7], [5, -17], [-5, 15]];
   bushSrc = s2;
+  // the tree's leaf texture reads grey-silver; push it towards a fuller summer green
+  tree?.traverse((o) => o.material?.name?.includes('leaves') && o.material.color.setRGB(0.55, 0.78, 0.42));
   instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012);
   trees.forEach(([x, z]) => addCircle(x, z, 0.5));
   [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW, 0.04));
-  instances(grass, scatter(LOW ? 220 : 700, 2, 34).map(([x, z]) => T(x, z, rnd(0.8, 1.4))), false, 0.18);
+  instances(grass, scatter(LOW ? 350 : 1400, 2, 31).map(([x, z]) => T(x, z, rnd(0.8, 1.5))), false, 0.18);
+  const hedge = [], E = 31.5, step = LOW ? 2.3 : 1.5;
+  for (let t = -E; t <= E; t += step) hedge.push([t, -E], [t, E], [-E, t], [E, t]);
+  [s1, s3].forEach((s, k) => instances(s, hedge.filter((_, i) => i % 2 === k).map(([x, z]) => T(x + rnd(-0.3, 0.3), z + rnd(-0.3, 0.3), rnd(1.6, 2.2))), !LOW, 0.04));
+  for (const z of [-E, E]) addBox(-E - 1, E + 1, z - 0.8, z + 0.8, 99);
+  for (const x of [-E, E]) addBox(x - 0.8, x + 0.8, -E - 1, E + 1, 99);
+  const far = [];
+  for (let k = 0; k < (LOW ? 40 : 90); k++) { const a = rnd(0, 6.28), r = rnd(38, 70); far.push(T(Math.cos(a) * r, Math.sin(a) * r, rnd(2.4, 3.6))); }
+  instances(tree, far, false, 0.008);
+  instances(boulder, scatter(LOW ? 15 : 40, 3, 30).map(([x, z]) => T(x, z, rnd(0.08, 0.25))), false);
   for (const [x, z, s] of [[-19, -3, 1.4], [18, 15, 1.1], [8, 20, 1.6]]) {
     place(boulder, x, z, rnd(0, 6), s);
     addBox(x - 0.8 * s, x + 0.8 * s, z - 0.6 * s, z + 0.6 * s, 0.75 * s);
