@@ -517,7 +517,8 @@ function wireCall(call) {
   call.on('error', () => voice.call === call && endCall('Call dropped. Try again.'));
 }
 function onCall(call) {
-  if (voice.call || voice.incoming) return call.close();
+  // only the partner on this room's data connection may ring us
+  if (!state.conn?.open || call.peer !== state.conn.peer || voice.call || voice.incoming) return call.close();
   voice.incoming = call;
   callBtn('📞', 'Answer', 'ring');
   say(them, '📞 Calling you…', 6000);
@@ -531,7 +532,7 @@ $('#call-btn')?.addEventListener('click', async () => {
   const mic = await getMic();
   if (!mic) return;
   if (inc) {
-    if (voice.incoming !== inc) return endCall(); // they hung up while we waited for the mic
+    if (voice.incoming !== inc || inc.peer !== state.conn?.peer) return endCall(); // hung up or left while we waited for the mic
     voice.incoming = null;
     inc.answer(mic);
     wireCall(inc);
