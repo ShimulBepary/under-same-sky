@@ -182,7 +182,7 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
   .rotate b { font-family: 'Fraunces', serif; font-size: 1.5rem; opacity: 1; }
   .rotate .phone { font-size: 64px; margin-bottom: 12px; animation: turn 1.8s ease-in-out infinite; }
 }
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+@media (orientation: landscape) and (max-height: 540px) {
   body[data-mode='3d'] { grid-template-rows: auto 1fr; }
   body[data-mode='3d'] .hud { padding: 4px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left)); gap: 8px; }
   body[data-mode='3d'] .logo { font-size: 1rem; }
@@ -190,7 +190,8 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
   body[data-mode='3d'] .heart, body[data-mode='3d'] .look-btn { font-size: 0.75rem; padding: 3px 8px; }
   body[data-mode='3d'] .controls { position: fixed; left: 140px; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 20; padding: 0; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
   body[data-mode='3d'] .controls > * { pointer-events: auto; }
-  body[data-mode='3d'] .emotes { justify-content: flex-end; gap: 4px; }
+  body[data-mode='3d'] .emotes { justify-content: flex-start; gap: 4px; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 88%, transparent); } /* one row; swipe for more, the fade hints there's more */
+  body[data-mode='3d'] .emotes button { flex: none; }
   body[data-mode='3d'] .emotes button { font-size: 0.72rem; padding: 0.45em 0.6em; background: #fffffff0; }
   body[data-mode='3d'] .imagine { flex: none; width: min(380px, 100%); }
   body[data-mode='3d'] .imagine input, body[data-mode='3d'] .imagine button { font-size: 0.78rem; padding: 0.45em 0.8em; }
@@ -206,7 +207,7 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
 /* corner map: where you are in the park */
 .minimap { position: fixed; top: 64px; left: 12px; width: 190px; height: 190px; z-index: 3000; border-radius: 22px; border: 3px solid #fff; box-shadow: 0 8px 24px #0004; background: #8fd06a; pointer-events: none; }
 .minimap[hidden] { display: none; }
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) { .minimap { width: 120px; height: 120px; top: 48px; left: 8px; border-radius: 16px; } }
+@media (orientation: landscape) and (max-height: 540px) { .minimap { width: 120px; height: 120px; top: 48px; left: 8px; border-radius: 16px; } }
 .quest button.bite { background: #ff4f8b; color: #fff; animation: bite 0.4s ease-in-out infinite alternate; }
 @keyframes bite { to { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .quest button.bite { animation: none; } }
