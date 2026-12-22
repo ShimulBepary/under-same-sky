@@ -11,7 +11,10 @@ const DIR = '/3d/people/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
 const cache = new Map();
-const once = (key, make) => (cache.has(key) ? cache.get(key) : cache.set(key, make()).get(key));
+// a failed load is forgotten, so the next look change retries it
+const once = (key, make) => cache.get(key) ?? cache.set(key, make().catch((e) => (cache.delete(key), Promise.reject(e)))).get(key);
+const warn = (e) => console.warn('avatar:', e);
+const free = (m, keepSkeleton) => (m.removeFromParent(), m.material.dispose(), m.skeleton !== keepSkeleton && m.skeleton?.dispose());
 const gltf = (file) => once(file, () => loader.loadAsync(DIR + file));
 const tex = (file) =>
   once(file, () =>
@@ -105,22 +108,24 @@ export class Avatar {
     this.look = sanitizeLook(look);
     this.state = '';
     this.hug = 0;
-    this.ready = this.apply();
+    this.ready = this.apply().catch(warn);
   }
 
   // Looks are applied one at a time, always the newest, so fast taps in the creator can't race.
   setLook(raw) {
     this.look = sanitizeLook(raw);
-    return (this.ready = this.ready.then(() => this.apply()));
+    // many changes while one is loading collapse into a single re-dress with the newest look
+    if (!this.pending) this.pending = this.ready = this.ready.then(() => ((this.pending = null), this.apply())).catch(warn);
+    return this.ready;
   }
 
   async apply() {
-    const look = this.look;
-    if (look === this.applied) return;
+    const look = this.look, sig = JSON.stringify(look);
+    if (sig === this.applied) return;
     const key = look.body === 'her' ? 'female' : 'male';
     if (this.parts?.key !== key) await this.build(key);
     await this.dress(look);
-    this.applied = look;
+    this.applied = sig;
   }
 
   async build(key) {
@@ -134,11 +139,18 @@ export class Avatar {
         o.castShadow = true;
         o.frustumCulled = false; // bounds don't follow the animated skeleton
         if (/superhero/i.test(o.name)) body = o;
+        if (o.name === 'Eyebrows') o.material = o.material.clone(); // tinted per person
       }
     });
     body.material = body.material.clone();
+    const old = this.parts; // previous body after a him/her switch
+    if (old) {
+      old.extra.forEach((m) => free(m, old.body.skeleton));
+      old.body.material.dispose();
+      this.mixer.uncacheRoot(old.model);
+      this.root.remove(old.model);
+    }
     this.parts = { model, body, bones, key, extra: [], darkMap: body.material.map };
-    if (this.model) this.root.remove(this.model);
     this.model = model;
     this.root.add(model);
     this.mixer = new THREE.AnimationMixer(model);
@@ -155,7 +167,7 @@ export class Avatar {
     const light = look.skin < 3;
     const hairs = [look.hair, look.beard && 'beard'].filter((x) => x && x !== 'none');
     const [map, ...hairFiles] = await Promise.all([light ? tex(`skin_${key}_light.webp`) : darkMap, ...hairs.map((h) => gltf(`hair_${h}.glb`))]);
-    extra.forEach((m) => m.removeFromParent());
+    extra.forEach((m) => free(m, body.skeleton));
     extra.length = 0;
     // skin: the pack has a light and a dark texture; tones in between are tinted
     const tone = new THREE.Color(SKINS[look.skin]), ref = new THREE.Color(light ? SKINS[1] : SKINS[4]);
@@ -179,7 +191,7 @@ export class Avatar {
     add('shoes', CLOTH_COLORS[look.shoes], 0.6);
     // hair (and beard) share the body's skeleton
     const tint = hairTint(HAIR_COLORS[look.hairColor]);
-    model.traverse((o) => o.name === 'Eyebrows' && ((o.material = o.material.clone()), o.material.color.copy(tint)));
+    model.traverse((o) => o.name === 'Eyebrows' && o.material.color.copy(tint));
     for (const hs of hairFiles) {
       let srcMesh;
       hs.scene.traverse((o) => o.isSkinnedMesh && (srcMesh = o));

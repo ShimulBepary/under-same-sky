@@ -493,7 +493,7 @@ function setMyLook(next) {
 }
 let afterMaker = null;
 function openMaker(then) {
-  afterMaker = then;
+  afterMaker = then ?? afterMaker;
   state.making = true;
   $('#maker').hidden = false;
   document.body.classList.add('making');
@@ -512,11 +512,13 @@ $('#maker')?.addEventListener('click', (e) => {
 });
 $('#maker')?.addEventListener('change', (e) => e.target.dataset.k === 'height' && setMyLook({ ...myLook, height: Number(e.target.value) }));
 $('#maker-done')?.addEventListener('click', () => {
-  localStorage.setItem(LOOK_KEY, JSON.stringify(myLook));
   $('#maker').hidden = true;
   document.body.classList.remove('making');
   state.making = false;
   view?.closeUp(false);
+  try {
+    localStorage.setItem(LOOK_KEY, JSON.stringify(myLook));
+  } catch {} // private mode or full storage: the look just isn't remembered
   const then = afterMaker;
   afterMaker = null;
   then?.();
@@ -535,7 +537,11 @@ function createRoom() {
 
 // First visit in 3D: make your character, then carry on (park, lobby or joining).
 const go = (then) => {
-  if (!R3 || localStorage.getItem(LOOK_KEY)) return then();
+  let seen = null;
+  try {
+    seen = localStorage.getItem(LOOK_KEY);
+  } catch {}
+  if (!R3 || seen) return then();
   $('#start').hidden = true;
   openMaker(() => (($('#start').hidden = false), then()));
 };
