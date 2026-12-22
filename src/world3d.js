@@ -1,4 +1,4 @@
-// 3D view for Same Sky. main.js keeps all game logic in "logical" units (0..1000 on both axes);
+// 3D view for Under Same Sky. main.js keeps all game logic in "logical" units (0..1000 on both axes);
 // this file draws it: 1 logical unit = 5 cm, park centre = (500, 500).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
