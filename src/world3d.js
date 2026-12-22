@@ -17,6 +17,8 @@ const M = 0.05;
 const toM = (x, y) => [(x - 500) * M, (y - 500) * M];
 const toL = (mx, mz) => [mx / M + 500, mz / M + 500];
 const LOW = matchMedia('(pointer: coarse)').matches || innerWidth < 900;
+// Anime look (default): toon shading, ink outlines on people, warm saturated grade, drifting petals. ?look=real keeps the photoreal park.
+const ANIME = new URLSearchParams(location.search).get('look') !== 'real';
 const UP = new THREE.Vector3(0, 1, 0);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -41,14 +43,16 @@ if (ao) {
   ao.setQualityMode('Medium');
   composer.addPass(ao);
 }
-const bloom = new BloomEffect({ luminanceThreshold: 1, luminanceSmoothing: 0.25, intensity: 0.7, mipmapBlur: true, radius: 0.7 });
-composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new HueSaturationEffect({ saturation: -0.14 }), new BrightnessContrastEffect({ contrast: 0.12 }), new VignetteEffect({ offset: 0.32, darkness: 0.45 })));
+const bloom = new BloomEffect({ luminanceThreshold: ANIME ? 0.85 : 1, luminanceSmoothing: 0.25, intensity: ANIME ? 0.9 : 0.7, mipmapBlur: true, radius: 0.7 });
+composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new HueSaturationEffect({ saturation: ANIME ? 0.22 : -0.14 }), new BrightnessContrastEffect({ brightness: ANIME ? 0.06 : 0, contrast: ANIME ? 0.08 : 0.12 }), new VignetteEffect({ offset: 0.32, darkness: ANIME ? 0.3 : 0.45 })));
 let vw = 1, vh = 1;
+const RES = { value: new THREE.Vector2(1, 1) };
 function resize() {
   const r = canvas.parentElement.getBoundingClientRect();
   [vw, vh] = [r.width, r.height];
   renderer.setSize(vw, vh, false);
   composer.setSize(vw, vh, false);
+  RES.value.set(vw, vh);
   camera.aspect = vw / vh;
   camera.updateProjectionMatrix();
 }
@@ -266,6 +270,7 @@ ${sh.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment
   tint = mix(tint, vec3(0.75, 0.62, 0.48), smoothstep(0.68, 0.85, vn(vWxz * 0.13 + 7.0)) * 0.85);
   diffuseColor.rgb *= tint;`);
 };
+if (ANIME) mat.grass.color.setRGB(0.8, 1.35, 0.62); // anime lawn: fresh green, not dry olive
 const lawn = mesh(new THREE.PlaneGeometry(300, 300), mat.grass, 0, 0, 0);
 lawn.rotation.x = -Math.PI / 2;
 lawn.castShadow = false;
@@ -708,6 +713,99 @@ export const loaded = ready;
 
 const focus = new THREE.Vector3(), camGoal = new THREE.Vector3();
 let time = 0, frontFade = 1;
+// ---------- anime look ----------
+const RAMP = new THREE.DataTexture(new Uint8Array([150, 200, 238, 255]), 4, 1, THREE.RedFormat);
+RAMP.minFilter = RAMP.magFilter = THREE.NearestFilter;
+RAMP.needsUpdate = true;
+const TOON = new WeakMap(), glow = [], LEAF = new THREE.Color(0.55, 0.72, 0.5);
+function toToon(o) {
+  let t = TOON.get(o);
+  if (t) return t;
+  if (o.alphaTest > 0) { // leaf and grass cards: toon bands turn their back faces black, so they keep soft shading,
+    o.color.multiply(LEAF); //  toned down once to match the brighter fill light
+    TOON.set(o, o);
+    return o;
+  }
+  t = new THREE.MeshToonMaterial({ gradientMap: RAMP });
+  // colours are shared, not copied, so tints set on either material show on both
+  for (const k of ['name', 'color', 'map', 'alphaMap', 'alphaTest', 'transparent', 'opacity', 'side', 'emissive', 'emissiveMap', 'emissiveIntensity', 'vertexColors', 'depthWrite', 'fog', 'alphaToCoverage']) if (o[k] !== undefined) t[k] = o[k];
+  // keep the wind sway and grass tint shaders, then flatten photo textures toward their blurred colour: painted, not photographic
+  t.onBeforeCompile = (sh, r) => {
+    o.onBeforeCompile(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    #if defined(USE_MAP) && !defined(USE_ALPHATEST) // leaf cards blur into their see-through edges, so leave them sharp
+      vec3 blur = texture2D(map, vMapUv, 6.0).rgb * diffuse;
+      diffuseColor.rgb = mix(blur, diffuseColor.rgb, 0.4);
+    #endif
+    { // olive and dry foliage → fresh green (brick, wood and stone are redder, so they're left alone)
+      vec3 c = diffuseColor.rgb;
+      float leafy = smoothstep(0.03, 0.1, c.g - c.b) * step(c.r, c.g * 1.25);
+      diffuseColor.rgb = mix(c, c * vec3(0.72, 1.12, 0.62), leafy);
+    }`);
+  };
+  t.customProgramCacheKey = () => 'toon' + o.customProgramCacheKey();
+  if (o.emissiveIntensity && o.emissive.getHex()) glow.push([o, t]); // e.g. house windows, whose glow is set at night
+  TOON.set(o, t);
+  return t;
+}
+// Ink outline: a back-face shell of each skinned mesh, pushed out a fixed number of pixels on screen.
+const INK = new THREE.MeshBasicMaterial({ color: 0x2b1f24, side: THREE.BackSide });
+INK.onBeforeCompile = (sh) => {
+  sh.uniforms.uRes = RES;
+  sh.vertexShader = 'uniform vec2 uRes;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  vec2 inkDir = normalize((projectionMatrix * vec4(normalize(normalMatrix * objectNormal), 0.0)).xy + 1e-5);
+  gl_Position.xy += inkDir * 1.6 * gl_Position.w * 2.0 / uRes;`);
+};
+const noHit = () => {};
+function animeify() {
+  scene.traverse((m) => {
+    if (!m.isMesh || m.userData.ink) return;
+    if (Array.isArray(m.material)) m.material = m.material.map((x) => (x.isMeshStandardMaterial ? toToon(x) : x));
+    else if (m.material?.isMeshStandardMaterial) m.material = toToon(m.material);
+    if (m.isSkinnedMesh && !m.userData.inked && !/eye/i.test(m.name)) {
+      m.userData.inked = true;
+      const h = new THREE.SkinnedMesh(m.geometry, INK);
+      h.bind(m.skeleton, m.bindMatrix);
+      Object.assign(h, { castShadow: false, receiveShadow: false, frustumCulled: false, raycast: noHit });
+      h.userData.ink = true;
+      m.add(h);
+    }
+  });
+}
+const petals = (() => {
+  if (!ANIME) return null;
+  const n = LOW ? 90 : 220, p = new Float32Array(n * 3), seed = new Float32Array(n);
+  for (let i = 0; i < n; i++) [p[i * 3], p[i * 3 + 1], p[i * 3 + 2], seed[i]] = [rnd(-14, 14), rnd(0, 9), rnd(-14, 14), rnd(0, 6.28)];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.beginPath();
+  x.ellipse(16, 16, 13, 7, 0.6, 0, Math.PI * 2);
+  x.fill();
+  const m = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), color: 0xffc4d6, size: 0.13, transparent: true, depthWrite: false, alphaTest: 0.1 });
+  const pts = new THREE.Points(g, m);
+  pts.frustumCulled = false;
+  scene.add(pts);
+  return { g, p, seed, n, m };
+})();
+function updatePetals(dt, at) {
+  const { p, seed, n, g, m } = petals;
+  m.color.setHex(sun.intensity < 0.4 ? 0xfff1a8 : 0xffc4d6); // after dark they read as fireflies
+  for (let i = 0; i < n; i++) {
+    const k = i * 3, s = seed[i];
+    p[k] += (Math.sin(time * 0.9 + s) * 0.5 + 0.25) * dt;
+    p[k + 1] -= (0.35 + (s % 1) * 0.3) * dt;
+    p[k + 2] += Math.cos(time * 0.7 + s * 1.3) * 0.4 * dt;
+    if (p[k + 1] < 0) [p[k], p[k + 1], p[k + 2]] = [at.x + rnd(-14, 14), rnd(6, 9), at.z + rnd(-14, 14)];
+    for (const [j, c] of [[k, at.x], [k + 2, at.z]]) if (Math.abs(p[j] - c) > 14) p[j] -= Math.sign(p[j] - c) * 28; // stay around you
+  }
+  g.attributes.position.needsUpdate = true;
+}
+let animeTick = 0;
+
 export function update(me, them, showThem, dt) {
   time += dt;
   for (const [key, a] of [['me', me], ['them', them]]) {
@@ -772,6 +870,12 @@ export function update(me, them, showThem, dt) {
     it.s.position.y = 0.6 + Math.sin(time * 1.5 + it.x) * 0.05;
   }
   updateSky(dt, focus);
+  if (ANIME) {
+    if (animeTick++ % 15 === 0) animeify(); // new avatar parts and animals get the look within a quarter second
+    for (const [o, t] of glow) t.emissiveIntensity = o.emissiveIntensity;
+    hemi.intensity *= 2.4; // toon materials ignore the sky reflections, so the soft fill light does that job
+    updatePetals(dt, focus);
+  }
   updatePrecip(dt, focus);
   wind.value += dt * (0.7 + Math.min(2, weather.wind / 20));
   composer.render(dt);
