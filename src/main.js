@@ -673,13 +673,9 @@ function createRoom() {
   host();
 }
 
-// First visit in 3D: make your character, then carry on (park, lobby or joining).
+// 3D: pick him or her (last look pre-selected) before every entry: park, lobby or joining.
 const go = (then) => {
-  let seen = null;
-  try {
-    seen = localStorage.getItem(LOOK_KEY);
-  } catch {}
-  if (!R3 || seen) return then();
+  if (!R3) return then();
   $('#start').hidden = true;
   openMaker(() => (($('#start').hidden = false), then()));
 };
