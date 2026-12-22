@@ -1,0 +1,12 @@
+# big or rebuildable: raw 4K frames, renders, stills, encoded clips, audio
+raw/
+out/
+music/
+film/snap*/
+film/.hyperframes/
+film/assets/clips/
+film/assets/music/
+film/assets/*.wav
+# reference stills are other studios' frames: kept local only
+refs/*.jpg
+STORYLINES.md

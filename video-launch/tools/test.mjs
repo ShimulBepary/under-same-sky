@@ -1,0 +1,13 @@
+import { open } from './rig.mjs';
+const t0 = Date.now();
+const g = await open({ tz: 'Europe/London', epoch: Date.parse('2026-12-22T15:55:00Z') });
+console.log('open', (Date.now() - t0) / 1000);
+await g.ev(() => { __ss.go(-14, 4); __ss.them.x = 500 + (-12) / 0.05; __ss.them.y = 500 + 4 / 0.05; document.documentElement.classList.add('clean');
+  window.__bot = (dt, them, me, mv, S) => mv(them, dt, S * 0.85);
+  window.__rigCam = (cam, f, dt) => { const t = performance.now() / 1000; cam.position.set(f.x + Math.sin(t * 0.15) * 6, f.y + 2.2, f.z + Math.cos(t * 0.15) * 6); cam.lookAt(f.x, f.y + 1.1, f.z); }; });
+await g.manual();
+await g.run(1);
+g.take('test'); const t1 = Date.now();
+await g.run(3);
+console.log('3 s took', (Date.now() - t1) / 1000, 's', g.stop());
+await g.close();
