@@ -479,7 +479,7 @@ $('#chat-form')?.addEventListener('submit', (e) => {
   else send({ t: 'chat', text });
 });
 
-const voice = { call: null, incoming: null, mic: null, audio: new Audio() };
+const voice = { call: null, incoming: null, mic: null, audio: new Audio(), asking: false, attempt: 0 };
 function callBtn(icon, text, cls = '') {
   const b = $('#call-btn');
   if (!b) return;
@@ -488,6 +488,7 @@ function callBtn(icon, text, cls = '') {
 }
 function endCall(why) {
   const had = voice.call || voice.incoming;
+  voice.attempt++; // a mic prompt still open is now stale
   voice.call?.close();
   voice.incoming?.close();
   voice.call = voice.incoming = null;
@@ -499,7 +500,7 @@ function endCall(why) {
 }
 async function getMic() {
   try {
-    return (voice.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }));
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch {
     toast('Allow the microphone to talk with your person');
     return null;
@@ -518,7 +519,7 @@ function wireCall(call) {
 }
 function onCall(call) {
   // only the partner on this room's data connection may ring us
-  if (!state.conn?.open || call.peer !== state.conn.peer || voice.call || voice.incoming) return call.close();
+  if (!state.conn?.open || call.peer !== state.conn.peer || voice.call || voice.incoming || voice.asking) return call.close();
   voice.incoming = call;
   callBtn('📞', 'Answer', 'ring');
   say(them, '📞 Calling you…', 6000);
@@ -528,11 +529,19 @@ $('#call-btn')?.addEventListener('click', async () => {
   if (state.mode === 'solo') return toast('Voice calls work with your person in a live room');
   if (voice.call) return send({ t: 'hangup' }), endCall('Call ended');
   if (!state.conn?.open || !state.peer) return toast('Your person is not here yet');
-  const inc = voice.incoming;
+  if (voice.asking) return; // mic prompt already open
+  const inc = voice.incoming, attempt = ++voice.attempt;
+  voice.asking = true;
   const mic = await getMic();
+  voice.asking = false;
   if (!mic) return;
+  // hung up, left, or a newer attempt while we waited for the mic: never leave it on
+  if (attempt !== voice.attempt || !state.conn?.open || (inc && (voice.incoming !== inc || inc.peer !== state.conn.peer))) {
+    mic.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  voice.mic = mic;
   if (inc) {
-    if (voice.incoming !== inc || inc.peer !== state.conn?.peer) return endCall(); // hung up or left while we waited for the mic
     voice.incoming = null;
     inc.answer(mic);
     wireCall(inc);
