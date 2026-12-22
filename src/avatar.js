@@ -10,6 +10,32 @@ import { SKINS, HAIR_COLORS, CLOTH_COLORS, sanitizeLook } from '../lib/look.js';
 const DIR = '/3d/people/';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
+// anime face: big glossy eyes and soft blush, painted once on a canvas and stuck on the face
+const animeFace = (() => {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [256, 128];
+  const x = c.getContext('2d');
+  for (const s of [-1, 1]) {
+    const cx = 128 + s * 46, cy = 58;
+    x.fillStyle = 'rgba(255,110,140,0.5)'; // blush
+    x.beginPath(); x.ellipse(cx + s * 14, cy + 40, 22, 9, 0, 0, 7); x.fill();
+    x.fillStyle = '#fff'; // white of the eye
+    x.beginPath(); x.ellipse(cx, cy, 23, 31, 0, 0, 7); x.fill();
+    const g = x.createLinearGradient(0, cy - 26, 0, cy + 26); // iris: dark top, light bottom, like anime eyes
+    g.addColorStop(0, '#1c1220'); g.addColorStop(0.6, '#4a2c22'); g.addColorStop(1, '#a8673f');
+    x.fillStyle = g;
+    x.beginPath(); x.ellipse(cx, cy + 2, 20, 28, 0, 0, 7); x.fill();
+    x.fillStyle = '#140c1c'; x.beginPath(); x.ellipse(cx, cy + 4, 8, 12, 0, 0, 7); x.fill(); // pupil
+    x.fillStyle = '#fff'; x.beginPath(); x.ellipse(cx - 7, cy - 9, 7, 9, 0, 0, 7); x.fill(); // highlights
+    x.beginPath(); x.arc(cx + 6, cy + 13, 3, 0, 7); x.fill();
+    x.strokeStyle = '#1a1020'; x.lineWidth = 7; x.lineCap = 'round'; // thick upper lash line
+    x.beginPath(); x.ellipse(cx, cy + 2, 26, 31, 0, Math.PI * 1.08, Math.PI * 1.92); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false });
+})();
+const HEAD = 1.42; // chibi-leaning proportions: big round head on a small body, like cute anime game characters
 const cache = new Map();
 // a failed load is forgotten, so the next look change retries it
 const once = (key, make) => cache.get(key) ?? cache.set(key, make().catch((e) => (cache.delete(key), Promise.reject(e)))).get(key);
@@ -159,6 +185,18 @@ export class Avatar {
     this.state = '';
     this.arms = ['upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r'].map((n) => bones.get(n));
     this.play('Idle_Loop');
+    // anime face, placed in the rest pose: in front of the eyes, facing forward, riding on the head bone
+    const head = bones.get('Head'), eyes = model.getObjectByName('Eyes');
+    model.updateMatrixWorld(true);
+    eyes.geometry.computeBoundingBox();
+    const bb = eyes.geometry.boundingBox, mid = bb.getCenter(new THREE.Vector3()), w = (bb.max.x - bb.min.x) * 1.75;
+    const m0 = mid, front = bb.max; // the eye mesh's box is already in model space (model faces +z)
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.45, w * 0.725), animeFace);
+    face.position.copy(head.worldToLocal(model.localToWorld(new THREE.Vector3(m0.x, m0.y - w * 0.12, Math.max(front.z, m0.z) + w * 0.06))));
+    face.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(model.getWorldQuaternion(new THREE.Quaternion())));
+    face.renderOrder = 2;
+    head.add(face);
+    eyes.visible = false;
   }
 
   async dress(look) {
@@ -238,6 +276,7 @@ export class Avatar {
       else this.play('Idle_Loop', 0.35);
     }
     this.mixer.update(dt);
+    this.parts.bones.get('Head').scale.setScalar(HEAD);
     // hug: arms reach forward and wrap, layered on whatever the body is doing
     if (this.hug > 0) {
       // bone axes in this rig: X lifts the arm forward, Y swings it inward (tuned by eye)
