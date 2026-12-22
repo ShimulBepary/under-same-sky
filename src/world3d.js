@@ -5,6 +5,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
 import * as SunCalcNS from 'suncalc';
 const SunCalc = SunCalcNS.default ?? SunCalcNS; // CommonJS package: works with either interop
 
@@ -16,21 +18,34 @@ const UP = new THREE.Vector3(0, 1, 0);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
-// ---------- renderer ----------
+// ---------- renderer + film look (post-processing) ----------
+// Desktop: contact shadows (N8AO), 4x MSAA, bloom, AgX film colour, vignette.
+// Phones: same chain without AO and MSAA, lower pixel ratio, so it stays smooth.
 const canvas = document.querySelector('#gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1.25 : 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1.25 : 1.75));
+renderer.toneMapping = THREE.NoToneMapping; // tone mapping happens last, in the effect chain
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
 camera.position.set(0, 7, 12);
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: LOW ? 0 : 4 });
+composer.addPass(new RenderPass(scene, camera));
+const ao = LOW ? null : new N8AOPostPass(scene, camera, 1, 1);
+if (ao) {
+  Object.assign(ao.configuration, { aoRadius: 1.2, distanceFalloff: 0.6, intensity: 2.2, color: new THREE.Color(0x10140c) });
+  ao.setQualityMode('Medium');
+  composer.addPass(ao);
+}
+const bloom = new BloomEffect({ luminanceThreshold: 1, luminanceSmoothing: 0.25, intensity: 0.7, mipmapBlur: true, radius: 0.7 });
+composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new VignetteEffect({ offset: 0.32, darkness: 0.45 })));
 let vw = 1, vh = 1;
 function resize() {
   const r = canvas.parentElement.getBoundingClientRect();
   [vw, vh] = [r.width, r.height];
   renderer.setSize(vw, vh, false);
+  composer.setSize(vw, vh, false);
   camera.aspect = vw / vh;
   camera.updateProjectionMatrix();
 }
@@ -67,7 +82,7 @@ scene.fog = new THREE.FogExp2(0xc9d6e3, 0.01);
 
 // real-world place, time and weather
 const geo = { lat: 41.9, lon: 12.5, city: 'Rome' };
-const weather = { cloud: 0.2, rain: 0, snow: 0, temp: null, label: '' };
+const weather = { cloud: 0.2, rain: 0, snow: 0, temp: null, label: "", wind: 8 };
 const WEATHER = { 0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'drizzle', 53: 'drizzle', 55: 'drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'showers', 81: 'showers', 82: 'heavy showers', 95: 'thunderstorm' };
 async function loadRealSky() {
   try {
@@ -76,7 +91,7 @@ async function loadRealSky() {
     const city = tz.split('/').pop().replace(/_/g, ' ');
     const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`)).json();
     if (g.results?.[0]) Object.assign(geo, { lat: g.results[0].latitude, lon: g.results[0].longitude, city: g.results[0].name });
-    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code,cloud_cover`)).json();
+    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m`)).json();
     const c = w.current, code = c.weather_code;
     Object.assign(weather, {
       cloud: c.cloud_cover / 100,
@@ -84,6 +99,7 @@ async function loadRealSky() {
       snow: (code >= 71 && code <= 77) || code === 85 || code === 86 ? 1 : 0,
       fog: code === 45 || code === 48,
       temp: Math.round(c.temperature_2m),
+      wind: c.wind_speed_10m || 8,
       label: WEATHER[code] || '',
     });
     makePrecip();
@@ -140,7 +156,7 @@ function updateSky(dt, focus) {
     scene.environment = skyEnv;
     scene.environmentIntensity = 0.3 + 0.4 * day;
   }
-  renderer.toneMappingExposure = night ? 0.8 : 0.28 + 0.2 * (1 - day);
+  renderer.toneMappingExposure = night ? 1.1 : 0.42 + 0.25 * (1 - day);
   const fogC = night ? new THREE.Color(0x0b1026) : new THREE.Color(0xd7c4b8).lerp(new THREE.Color(0xc4d3e2), day).multiplyScalar(0.6 + 0.4 * dim);
   scene.fog.color.copy(fogC);
   scene.fog.density = 0.006 + weather.cloud * 0.01 + (weather.rain ? 0.008 : 0) + (weather.fog ? 0.03 : 0);
@@ -339,12 +355,35 @@ function place(src, x, z, rot = 0, s = 1, y = 0) {
 }
 const T = (x, z, s = 1, r = Math.random() * 6.28) =>
   new THREE.Matrix4().compose(V(x, 0, z), new THREE.Quaternion().setFromAxisAngle(UP, r), V(s, s, s));
-function instances(src, list, cast = true) {
+// wind: plants bend more the higher a vertex is; each plant gets its own phase from where it stands.
+// Speed follows the real wind from Open-Meteo.
+const wind = { value: 0 };
+function sway(material, amp) {
+  const m = material.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = wind;
+    sh.vertexShader = `uniform float uWind;\n${sh.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec2 wp = instanceMatrix[3].xz;
+      #else
+        vec2 wp = vec2(0.0);
+      #endif
+      float k = max(transformed.y, 0.0) * ${amp.toFixed(3)};
+      transformed.x += sin(uWind * 1.6 + wp.x * 0.35 + wp.y * 0.2) * k;
+      transformed.z += cos(uWind * 1.1 + wp.y * 0.3) * k * 0.6;`,
+    );
+  };
+  m.customProgramCacheKey = () => `sway${amp}`;
+  return m;
+}
+function instances(src, list, cast = true, amp = 0) {
   if (!src || !list.length) return;
   src.updateMatrixWorld(true);
   src.traverse((o) => {
     if (!o.isMesh) return;
-    const im = new THREE.InstancedMesh(o.geometry, o.material, list.length);
+    const im = new THREE.InstancedMesh(o.geometry, amp ? sway(o.material, amp) : o.material, list.length);
     list.forEach((m, i) => im.setMatrixAt(i, m.clone().multiply(o.matrixWorld)));
     im.castShadow = cast;
     im.receiveShadow = true;
@@ -368,10 +407,10 @@ const ready = (async () => {
     ['searsia_lucida', 'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04', 'painted_wooden_bench', 'wooden_picnic_table', 'street_lamp_01', 'wooden_lantern_01', 'stone_fire_pit', 'boulder_01', 'grass_medium_01'].map(load),
   );
   const trees = [...scatter(16, 19, 30), [-17, 7], [5, -17], [-5, 15]];
-  instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))));
+  instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012);
   trees.forEach(([x, z]) => addCircle(x, z, 0.5));
-  [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW));
-  instances(grass, scatter(LOW ? 220 : 700, 2, 34).map(([x, z]) => T(x, z, rnd(0.8, 1.4))), false);
+  [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW, 0.04));
+  instances(grass, scatter(LOW ? 220 : 700, 2, 34).map(([x, z]) => T(x, z, rnd(0.8, 1.4))), false, 0.18);
   for (const [x, z, s] of [[-19, -3, 1.4], [18, 15, 1.1], [8, 20, 1.6]]) {
     place(boulder, x, z, rnd(0, 6), s);
     addBox(x - 0.8 * s, x + 0.8 * s, z - 0.6 * s, z + 0.6 * s, 0.75 * s);
@@ -525,5 +564,6 @@ export function update(me, them, showThem, dt) {
   }
   updateSky(dt, focus);
   updatePrecip(dt, focus);
-  renderer.render(scene, camera);
+  wind.value += dt * (0.7 + Math.min(2, weather.wind / 20));
+  composer.render(dt);
 }

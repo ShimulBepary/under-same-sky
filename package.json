@@ -10,9 +10,11 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "n8ao": "^2.1.2",
     "peerjs": "^1.5.5",
+    "postprocessing": "^6.39.6",
     "suncalc": "^2.1.4",
-    "three": "^0.188.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "vite": "^8.4.5"
