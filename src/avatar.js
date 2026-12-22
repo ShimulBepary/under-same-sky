@@ -208,8 +208,9 @@ export class Avatar {
     const clip = this.clips?.[name];
     if (!clip) return;
     const a = (this.actions[name] ||= this.mixer.clipAction(clip));
-    a.timeScale = speed;
+    a.timeScale += (speed - a.timeScale) * 0.2; // ease playback rate too
     if (this.state === name) return;
+    a.timeScale = speed;
     const prev = this.actions[this.state];
     a.reset().setEffectiveWeight(1).fadeIn(fade).play();
     if (/Enter|Start|Land/.test(name)) a.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
@@ -226,10 +227,16 @@ export class Avatar {
     else if (act === 'dance') this.play('Dance_Loop', 0.3);
     else if (act === 'sit') this.play('Sitting_Idle_Loop', 0.4);
     else if (act === 'talk') this.play('Idle_Talking_Loop', 0.4);
-    else if (speed > 4.6) this.play('Sprint_Loop', 0.2, speed / GAIT.Sprint_Loop);
-    else if (speed > 2.2) this.play('Jog_Fwd_Loop', 0.2, speed / GAIT.Jog_Fwd_Loop);
-    else if (speed > 0.2) this.play('Walk_Loop', 0.2, Math.max(0.6, speed / GAIT.Walk_Loop));
-    else this.play('Idle_Loop', 0.3);
+    else {
+      // gait with hysteresis: switching up needs a bit more speed than switching down, so it never flickers
+      const g = this.gait || 0, up = (n, a, b) => (g >= n ? a : b);
+      this.gait = speed > up(3, 4.2, 5.0) ? 3 : speed > up(2, 1.9, 2.5) ? 2 : speed > up(1, 0.15, 0.35) ? 1 : 0;
+      const clamp = (v) => Math.min(1.5, Math.max(0.7, v));
+      if (this.gait === 3) this.play('Sprint_Loop', 0.25, clamp(speed / GAIT.Sprint_Loop));
+      else if (this.gait === 2) this.play('Jog_Fwd_Loop', 0.25, clamp(speed / GAIT.Jog_Fwd_Loop));
+      else if (this.gait === 1) this.play('Walk_Loop', 0.25, clamp(speed / GAIT.Walk_Loop));
+      else this.play('Idle_Loop', 0.35);
+    }
     this.mixer.update(dt);
     // hug: arms reach forward and wrap, layered on whatever the body is doing
     if (this.hug > 0) {

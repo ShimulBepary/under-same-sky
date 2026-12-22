@@ -54,6 +54,22 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+// Adaptive quality: if real frames stay slower than ~45 fps, render fewer pixels (and drop AO) so motion stays smooth.
+// Uses wall-clock frame gaps; gaps over 250 ms are a hidden or throttled tab and are ignored.
+let lastFrame = 0, slowAvg = 1 / 60, slowFor = 0, ratio = renderer.getPixelRatio();
+function adapt() {
+  const now = performance.now(), gap = (now - lastFrame) / 1000;
+  lastFrame = now;
+  if (gap <= 0 || gap > 0.25) return;
+  slowAvg += (gap - slowAvg) * 0.05;
+  slowFor = slowAvg > 1 / 45 ? slowFor + gap : 0;
+  if (slowFor < 1.5 || ratio <= 0.75) return;
+  ratio = Math.max(0.75, ratio - 0.25);
+  if (ao) ao.enabled = false;
+  renderer.setPixelRatio(ratio);
+  resize();
+  [slowFor, slowAvg] = [0, 1 / 60];
+}
 
 // ---------- sky, sun, moon ----------
 const sky = new Sky();
@@ -698,7 +714,10 @@ export function update(me, them, showThem, dt) {
     const p = P[key], [x, z] = toM(a.x, a.y);
     p.g.visible = key === 'me' || showThem;
     const dx = x - p.px, dz = z - p.pz, moving = Math.hypot(dx, dz) > 0.002;
-    if (moving) p.yaw = Math.atan2(dx, dz);
+    // speed is smoothed so the walk/run animation and facing don't flicker on uneven frames
+    const raw = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
+    p.spd = (p.spd || 0) + (raw - (p.spd || 0)) * (1 - Math.exp(-10 * dt));
+    if (moving && raw > 0.4) p.yaw = Math.atan2(dx, dz);
     let d = p.yaw - p.g.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     if (close && key === 'me') d = Math.atan2(Math.sin(-p.g.rotation.y), Math.cos(p.g.rotation.y));
@@ -706,7 +725,7 @@ export function update(me, them, showThem, dt) {
       const o = P[key === 'me' ? 'them' : 'me'].g.position, face = Math.atan2(o.x - x, o.z - z) - p.g.rotation.y;
       d = Math.atan2(Math.sin(face), Math.cos(face));
     }
-    p.g.rotation.y += d * Math.min(1, dt * 12);
+    p.g.rotation.y += d * (1 - Math.exp(-10 * dt));
     p.g.position.set(x, a.h || 0, z);
     [p.px, p.pz] = [x, z];
     // body animation: mocap clips in avatar.js; kiss lean and falling over stay simple body tilts
@@ -718,7 +737,7 @@ export function update(me, them, showThem, dt) {
     p.body.rotation.set(rx, 0, 0);
     const act = close && key === 'me' ? 'talk' : p.anim;
     p.body.position.y = 0;
-    if (!p.beast) p.av.update(dt, moving ? Math.hypot(dx, dz) / Math.max(dt, 1e-3) : 0, Math.abs(a.vh || 0) > 0.5, act);
+    if (!p.beast) p.av.update(dt, p.spd, Math.abs(a.vh || 0) > 0.5, act);
     const b = p.beast; // animal limbs: legs swing, wings flap, caterpillar ripples
     if (b) {
       if (b.mixer) {
@@ -733,12 +752,13 @@ export function update(me, them, showThem, dt) {
     }
   }
   const mp = P.me.g.position;
-  focus.lerp(mp, Math.min(1, dt * 6));
+  adapt();
+  focus.lerp(mp, 1 - Math.exp(-7 * dt));
   const inside = inHouse(mp.x, mp.z);
   const wide = vw > vh * 1.1, side = close && wide ? 0.55 : 0;
   if (close) camGoal.set(focus.x + side, focus.y + 1.35, focus.z + (wide ? 2.6 : 3.4));
   else camGoal.set(focus.x, focus.y + (inside ? 4.5 : 4.4), focus.z + (inside ? 4.2 : 7));
-  camera.position.lerp(camGoal, Math.min(1, dt * 4));
+  camera.position.lerp(camGoal, 1 - Math.exp(-4.5 * dt));
   camera.lookAt(focus.x + side, focus.y + (close ? (wide ? 1.0 : 0.62) : 1.1), focus.z);
   house.roof.visible = !inside;
   frontFade += ((inside ? 0.18 : 1) - frontFade) * Math.min(1, dt * 6);
