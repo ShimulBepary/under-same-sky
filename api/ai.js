@@ -7,7 +7,7 @@ The player types a wish. Turn it into 1 to 5 objects placed in the park.
 Reply with JSON only: {"say": string, "partner_line": string, "items": [{"emoji": string, "name": string, "x": number, "y": number}]}
 - emoji: exactly one emoji that looks like the object.
 - name: 1 to 4 words.
-- x from 0.05 (left) to 0.95 (right). y from 0.45 (far, near the horizon) to 0.95 (front). Keep related objects close together and avoid the objects already there.
+- x from 0.05 (left) to 0.95 (right). y from 0.68 (far, near the horizon) to 0.95 (front). Keep related objects close together and avoid the objects already there.
 - say: one warm sentence, at most 20 words, about what appeared.
 - partner_line: what their partner says when they see it, at most 12 words, casual and kind.
 - Keep it wholesome. If the wish is sexual, violent or hateful, return an empty items list and a gentle "say" that suggests something cosy instead.`;

@@ -1,7 +1,7 @@
 import Peer from 'peerjs';
 import { sanitizeImagine, sanitizeItems, fallbackImagine, fallbackPostcard } from '../lib/sanitize.js';
 
-const W = 1000, H = 640, TOP = 0.45 * H, SPEED = 230, NEAR = 120;
+const W = 1000, H = 640, TOP = 0.64 * H, SPEED = 230, NEAR = 120;
 const $ = (s) => document.querySelector(s);
 const world = $('#world'), stage = $('#stage');
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -58,9 +58,6 @@ const status = (t) => ($('#status').textContent = t);
 const log = (e) => state.log.push(e);
 
 // ---------- world items ----------
-const BASE = [
-  ['🌳', 0.08, 0.5], ['🌳', 0.18, 0.47], ['🌲', 0.9, 0.48], ['🌷', 0.3, 0.88], ['🌼', 0.12, 0.8], ['🪑', 0.66, 0.6],
-];
 function addItem(it, pop = true) {
   const el = document.createElement('div');
   el.className = 'item';
@@ -74,7 +71,6 @@ function addItem(it, pop = true) {
   el.style.zIndex = Math.round(it.y * H);
   world.append(el);
 }
-BASE.forEach(([emoji, x, y]) => addItem({ emoji, name: '', x, y }, false));
 function addItems(items) {
   for (const it of items) {
     state.items.push(it);
@@ -82,14 +78,33 @@ function addItems(items) {
   }
 }
 
-// stars for the night sky
-for (let i = 0; i < 60; i++) {
-  const s = document.createElement('i');
-  s.style.left = `${rand(0, 100)}%`;
-  s.style.top = `${rand(0, 95)}%`;
-  s.style.animationDelay = `${rand(0, 3)}s`;
-  $('#stars').append(s);
+// ---------- joystick ----------
+const stick = $('#stick'), knob = stick.querySelector('.knob');
+const joy = { x: 0, y: 0, id: null };
+function joyMove(e) {
+  const r = stick.getBoundingClientRect(), max = r.width / 2 - 25;
+  let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const d = Math.hypot(dx, dy);
+  if (d > max) [dx, dy] = [(dx / d) * max, (dy / d) * max];
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  [joy.x, joy.y] = [dx / max, dy / max];
 }
+stick.addEventListener('pointerdown', (e) => {
+  joy.id = e.pointerId;
+  try { stick.setPointerCapture(e.pointerId); } catch {} // synthetic or already-released pointers throw
+  stick.classList.add('on');
+  joyMove(e);
+});
+stick.addEventListener('pointermove', (e) => e.pointerId === joy.id && joyMove(e));
+const joyEnd = (e) => {
+  if (e.pointerId !== joy.id) return;
+  joy.id = null;
+  [joy.x, joy.y] = [0, 0];
+  stick.classList.remove('on');
+  knob.style.transform = '';
+};
+stick.addEventListener('pointerup', joyEnd);
+stick.addEventListener('pointercancel', joyEnd);
 
 // ---------- layout ----------
 function fit() {
@@ -104,7 +119,7 @@ function toWorld(e) {
   return { x: (e.clientX - r.left) / state.scale, y: (e.clientY - r.top) / state.scale };
 }
 stage.addEventListener('pointerdown', (e) => {
-  if (!state.mode || e.target.closest('button')) return;
+  if (!state.mode || e.target.closest('button, #stick')) return;
   const p = toWorld(e);
   me.tx = p.x;
   me.ty = p.y;
@@ -360,13 +375,15 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (state.mode) {
-    const dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
-    const dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
+    let dx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
+    let dy = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
+    const l = Math.hypot(dx, dy);
+    if (l) [dx, dy] = [dx / l, dy / l];
+    else if (Math.hypot(joy.x, joy.y) > 0.12) [dx, dy] = [joy.x, joy.y]; // joystick is analog: push further to go faster
     if (dx || dy) {
-      const l = Math.hypot(dx, dy);
       me.tx = null;
-      me.x += (dx / l) * SPEED * dt;
-      me.y += (dy / l) * SPEED * dt;
+      me.x += dx * SPEED * dt;
+      me.y += dy * SPEED * dt;
     } else moveToward(me, dt);
     clampPos(me);
     if (state.mode === 'solo') botStep(dt);

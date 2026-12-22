@@ -19,11 +19,12 @@
 
     <main id="stage" aria-label="Shared park. Use arrow keys or WASD to move, or tap where you want to go.">
       <div id="world">
-        <div class="sky"><div class="sun"></div><div class="moon"></div><div id="stars"></div></div>
-        <div class="ground"></div>
-        <div class="lake"></div>
-        <div class="dusk"></div>
+        <img class="bg" src="/art/park-day.webp" alt="" draggable="false" />
+        <img class="bg night-bg" src="/art/park-night.webp" alt="" draggable="false" />
         <div id="handline" hidden></div>
+      </div>
+      <div id="stick" class="stick" role="application" aria-label="Joystick: drag to move">
+        <div class="knob"></div>
       </div>
     </main>
 
