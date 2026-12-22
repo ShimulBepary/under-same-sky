@@ -561,6 +561,11 @@ if (roomParam) ($('#code').value = roomParam.toUpperCase().slice(0, 6)), step('p
 else if (params.get('start') === 'solo') go(() => begin('solo'));
 else if (params.get('start') === 'invite') go(createRoom);
 
+// phones play sideways: Android goes fullscreen and locks landscape on the first tap; iPhone can't lock, so CSS shows a "turn your phone" screen
+if (R3 && matchMedia('(pointer: coarse)').matches) {
+  addEventListener('pointerdown', () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}), { once: true });
+}
+
 // mini-games (3D park only)
 const games = R3
   ? (await import('./games.js')).init({ me, them, state, heart, toast, say, send, status, log, dist, float, scr, NEAR, view })

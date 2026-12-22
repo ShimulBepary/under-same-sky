@@ -169,3 +169,33 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
 .cover[hidden] { display: none; }
 .cover p { font-family: 'Fraunces', serif; font-size: 2.4rem; }
 @media (max-width: 640px) { .quest { top: auto; bottom: 150px; right: 8px; } .games { bottom: 150px; } }
+
+/* ---------- phones: landscape, console-style layout ---------- */
+.rotate { display: none; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (pointer: coarse) and (orientation: portrait) {
+  body[data-mode='3d'] .rotate { display: grid; position: fixed; inset: 0; z-index: 9000; place-items: center; align-content: center; gap: 4px; background: #1d1630; color: #fff; text-align: center; padding: 24px; }
+  .rotate p { margin: 0; max-width: 260px; opacity: 0.85; }
+  .rotate b { font-family: 'Fraunces', serif; font-size: 1.5rem; opacity: 1; }
+  .rotate .phone { font-size: 64px; margin-bottom: 12px; animation: turn 1.8s ease-in-out infinite; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+  body[data-mode='3d'] { grid-template-rows: auto 1fr; }
+  body[data-mode='3d'] .hud { padding: 4px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left)); gap: 8px; }
+  body[data-mode='3d'] .logo { font-size: 1rem; }
+  body[data-mode='3d'] .status, body[data-mode='3d'] .sky-info, body[data-mode='3d'] .cards { font-size: 0.72rem; }
+  body[data-mode='3d'] .heart, body[data-mode='3d'] .look-btn { font-size: 0.75rem; padding: 3px 8px; }
+  body[data-mode='3d'] .controls { position: fixed; left: 140px; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 20; padding: 0; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+  body[data-mode='3d'] .controls > * { pointer-events: auto; }
+  body[data-mode='3d'] .emotes { justify-content: flex-end; gap: 4px; }
+  body[data-mode='3d'] .emotes button { font-size: 0.72rem; padding: 0.45em 0.6em; background: #fffffff0; }
+  body[data-mode='3d'] .imagine { flex: none; width: min(380px, 100%); }
+  body[data-mode='3d'] .imagine input, body[data-mode='3d'] .imagine button { font-size: 0.78rem; padding: 0.45em 0.8em; }
+  body[data-mode='3d'] .stick { width: 104px; height: 104px; left: max(14px, env(safe-area-inset-left)); bottom: 14px; }
+  body[data-mode='3d'] .quest { top: 40px; bottom: auto; right: 8px; width: 220px; font-size: 0.78rem; padding: 8px 10px; }
+  body[data-mode='3d'] .games { bottom: 96px; }
+  body[data-mode='3d'] .toast { bottom: 100px; font-size: 0.85rem; }
+  body[data-mode='3d'] .card { padding: 16px 20px; gap: 6px; max-height: 92dvh; overflow: auto; }
+  body[data-mode='3d'] .card h1 { font-size: 1.8rem; }
+  body[data-mode='3d'] .lede { font-size: 0.85rem; }
+}
