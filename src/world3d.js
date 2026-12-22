@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
@@ -35,9 +36,10 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
 camera.position.set(0, 7, 12);
-const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: LOW ? 0 : 4 });
+const PAINTED = new URLSearchParams(location.search).get('look') !== 'real';
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: LOW ? 0 : PAINTED ? 2 : 4 });
 composer.addPass(new RenderPass(scene, camera));
-const ao = LOW ? null : new N8AOPostPass(scene, camera, 1, 1);
+const ao = LOW || PAINTED ? null : new N8AOPostPass(scene, camera, 1, 1); // AO adds grime and costs a lot; the painted look skips it
 if (ao) {
   Object.assign(ao.configuration, { aoRadius: 1.2, distanceFalloff: 0.6, intensity: 2.2, color: new THREE.Color(0x10140c) });
   ao.setQualityMode('Medium');
@@ -91,6 +93,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 let skyEnv = null, nightEnv = null, nightTex = null, lastEnvAlt = 99;
 
 const sun = new THREE.DirectionalLight(0xffffff, 2);
+if (PAINTED) sun.shadow.intensity = 0.45; // soft storybook shadows, not hard black ones
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 120 });
@@ -140,6 +143,7 @@ setInterval(info, 30000);
 let nightK = 0, nightTarget = 0;
 const sunDir = new THREE.Vector3();
 function updateSky(dt, focus) {
+  const cloud = weather.cloud * (PAINTED ? 0.3 : 1); // painted look: real clouds only tint the sky, they don't turn it grey
   nightK += (nightTarget - nightK) * Math.min(1, dt * 0.8);
   const now = new Date();
   const sp = SunCalc.getPosition(now, geo.lat, geo.lon);
@@ -148,10 +152,10 @@ function updateSky(dt, focus) {
   const az = sp.azimuth * DEG;
   sunDir.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt)); // north = -z, east = +x
   SU.sunPosition.value.copy(sunDir);
-  SU.turbidity.value = 3 + weather.cloud * 8;
-  SU.rayleigh.value = 1.2 + weather.cloud * 1.5;
+  SU.turbidity.value = 3 + cloud * 8;
+  SU.rayleigh.value = 1.2 + cloud * 1.5;
   const day = clamp01(alt / 0.25 + 0.15);
-  const dim = 1 - 0.45 * weather.cloud;
+  const dim = 1 - 0.45 * cloud;
   sun.intensity = 3.2 * day * dim;
   sun.color.setHSL(0.09, 0.7 * (1 - day) + 0.2, 0.55 + 0.4 * day);
   sun.position.copy(focus).addScaledVector(sunDir, 50);
@@ -164,9 +168,20 @@ function updateSky(dt, focus) {
   moon.position.set(Math.sin(mp.azimuth * DEG), Math.max(0.3, Math.sin(mp.altitude * DEG)), -Math.cos(mp.azimuth * DEG)).multiplyScalar(50).add(focus);
   hemi.intensity = 0.15 + 0.35 * day;
   sky.visible = !night || !nightTex;
+  if (PAINTED) {
+    sky.visible = false;
+    animeSky.g.visible = !night || !nightTex;
+    animeSky.g.position.copy(camera.position);
+    animeSky.top.copy(DUSK_TOP).lerp(DAY_TOP, day);
+    animeSky.hor.copy(DUSK_HOR).lerp(DAY_HOR, day);
+    animeSky.gain.value = 1.15 / Math.max(0.3, renderer.toneMappingExposure); // stays bright after the film exposure
+    animeSky.clouds.forEach((s) => s.material.color.setRGB(1, 0.82 + 0.18 * day, 0.75 + 0.25 * day));
+    sun.color.setRGB(1, 0.93, 0.8); // warm sunlight that wraps the characters
+    hemi.groundColor.setHex(0x6c5a8a); // shadows lean violet, not black
+  }
   if (night && nightTex) {
     scene.background = nightTex;
-    scene.backgroundIntensity = 0.5 * (1 - 0.6 * weather.cloud);
+    scene.backgroundIntensity = 0.5 * (1 - 0.6 * cloud);
     scene.environment = nightEnv;
     scene.environmentIntensity = 0.25;
   } else {
@@ -182,11 +197,51 @@ function updateSky(dt, focus) {
   renderer.toneMappingExposure = night ? 1.1 : 0.42 + 0.25 * (1 - day);
   const fogC = night ? new THREE.Color(0x0b1026) : new THREE.Color(0xd7c4b8).lerp(new THREE.Color(0xc4d3e2), day).multiplyScalar(0.6 + 0.4 * dim);
   scene.fog.color.copy(fogC);
-  scene.fog.density = 0.004 + weather.cloud * 0.006 + (weather.rain ? 0.008 : 0) + (weather.fog ? 0.03 : 0);
+  if (PAINTED && !night) scene.fog.color.copy(animeSky.hor).multiplyScalar(0.9); // distance melts into the sky colour
+  scene.fog.density = 0.004 + cloud * 0.006 + (weather.rain ? 0.008 : 0) + (weather.fog ? 0.03 : 0);
   windows.emissiveIntensity = night ? 2.2 : day < 0.5 ? 1 : 0.1;
   homeLight.intensity = night ? 6 : 0;
   lampLights.forEach((l) => (l.intensity = night ? 8 : 0));
 }
+
+// ---------- anime sky (painted look, daytime): clear blue gradient, big soft cumulus clouds ----------
+const animeSky = (() => {
+  const g = new THREE.Group(), top = new THREE.Color(), hor = new THREE.Color(), gain = { value: 1 };
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: top }, hor: { value: hor }, gain },
+    vertexShader: 'varying vec3 vP; void main() { vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 top, hor; uniform float gain; varying vec3 vP; void main() { gl_FragColor = vec4(mix(hor, top, pow(clamp(vP.y, 0.0, 1.0), 0.55)) * gain, 1.0); }',
+  })));
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [256, 128];
+  const x = c.getContext('2d');
+  for (const [cx, cy, r] of [[70, 82, 36], [112, 60, 48], [160, 70, 40], [200, 88, 28], [42, 96, 24], [128, 96, 34], [92, 98, 30], [176, 98, 26]]) {
+    const gr = x.createRadialGradient(cx, cy - r * 0.35, r * 0.15, cx, cy, r);
+    gr.addColorStop(0, '#ffffff');
+    gr.addColorStop(0.75, '#eef3ff');
+    gr.addColorStop(1, 'rgba(225,235,255,0)');
+    x.fillStyle = gr;
+    x.beginPath();
+    x.arc(cx, cy, r, 0, 7);
+    x.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const clouds = [];
+  for (let i = 0; i < 16; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false, transparent: true }));
+    const a = rnd(0, 6.28), r = rnd(200, 320);
+    s.position.set(Math.cos(a) * r, rnd(40, 130), Math.sin(a) * r);
+    s.scale.set(rnd(100, 170), rnd(48, 75), 1);
+    g.add(s);
+    clouds.push(s);
+  }
+  g.visible = PAINTED;
+  scene.add(g);
+  return { g, top, hor, gain, clouds };
+})();
+const DAY_TOP = new THREE.Color(0x2f86f0), DAY_HOR = new THREE.Color(0xbfe3ff), DUSK_TOP = new THREE.Color(0x6a68c9), DUSK_HOR = new THREE.Color(0xffb08a);
 
 // ---------- precipitation ----------
 let precip = null;
@@ -397,13 +452,14 @@ const T = (x, z, s = 1, r = Math.random() * 6.28) =>
 // wind: plants bend more the higher a vertex is; each plant gets its own phase from where it stands.
 // Speed follows the real wind from Open-Meteo.
 const wind = { value: 0 };
-function sway(material, amp) {
+function sway(material, amp, push = 0) {
   const m = material.clone();
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = wind;
     sh.vertexShader = `uniform float uWind;\n${sh.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
+      ${push ? `transformed += normal * ${push.toFixed(3)};` : ''}
       #ifdef USE_INSTANCING
         vec2 wp = instanceMatrix[3].xz;
       #else
@@ -414,7 +470,7 @@ function sway(material, amp) {
       transformed.z += cos(uWind * 1.1 + wp.y * 0.3) * k * 0.6;`,
     );
   };
-  m.customProgramCacheKey = () => `sway${amp}`;
+  m.customProgramCacheKey = () => `sway${amp}_${push}`;
   return m;
 }
 function instances(src, list, cast = true, amp = 0) {
@@ -441,48 +497,103 @@ function scatter(n, rMin, rMax) {
 }
 
 const lampLights = [];
-const ready = (async () => {
-  const [tree, s1, s2, s3, s4, bench, table, lamp, lantern, pit, boulder, grass] = await Promise.all(
-    ['searsia_lucida', 'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04', 'painted_wooden_bench', 'wooden_picnic_table', 'street_lamp_01', 'wooden_lantern_01', 'stone_fire_pit', 'boulder_01', 'grass_medium_01'].map(load),
-  );
-  const trees = scatter(16, 19, 30);
-  const heroSpots = [[-17, 7], [5, -17], [-5, 15], [-22, -14], [22, 10], [-8, 22]].slice(0, LOW ? 3 : 6);
-  bushSrc = s2;
-  // detail pass: one leafy hero tree (heavy, so few), flowers, ferns, mossy rocks and stumps
-  const [hero, dand, celan, peri, fern, moss, stump] = await Promise.all(['tree_small_02', 'dandelion_01', 'celandine_01', 'periwinkle_plant', 'fern_02', 'rock_moss_set_01', 'tree_stump_01'].map(load));
-  hero?.traverse((o) => {
-    if (!o.isMesh || !o.material.transparent) return;
-    Object.assign(o.material, { transparent: false, alphaTest: 0.45, depthWrite: true }); // leaf cards: cut-out, no sorting cost
-    if (LOW && o.geometry.index) { // phones: keep about 40% of the leaf cards (2 triangles each)
-      const src = o.geometry.index.array, keep = [];
-      for (let i = 0; i < src.length; i += 6) if (i % 30 < 12) keep.push(...src.subarray(i, i + 6));
-      o.geometry.setIndex(keep);
-    }
+// ---------- painted nature: soft round trees, some blossom, rounded hedge, flowers (light enough for phones) ----------
+const toonMat = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: RAMP });
+const inkOf = (mesh, amp, push = 0.05) => { // back-face shell = hand-drawn outline that bends with the wind
+  const h = new THREE.InstancedMesh(mesh.geometry, sway(new THREE.MeshBasicMaterial({ color: 0x243b2a, side: THREE.BackSide }), amp, push), mesh.count);
+  h.instanceMatrix = mesh.instanceMatrix;
+  h.computeBoundingSphere();
+  scene.add(h);
+};
+function blobTree() {
+  const trunk = new THREE.CylinderGeometry(0.11, 0.2, 1.7, 7).translate(0, 0.85, 0);
+  const crown = mergeGeometries([[0, 2.3, 0, 1.15], [0.7, 1.95, 0.25, 0.78], [-0.65, 2.05, -0.2, 0.82], [0.1, 2.95, 0.1, 0.78], [-0.2, 2.1, 0.7, 0.7]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 2).translate(x, y, z)));
+  return { trunk, crown };
+}
+function instTree(list, cast) {
+  const { trunk, crown } = blobTree(), n = list.length;
+  const tm = new THREE.InstancedMesh(trunk, toonMat(0x8a5a3c), n), cm = new THREE.InstancedMesh(crown, sway(toonMat(0xffffff), 0.03), n);
+  const greens = [0x7cc46a, 0x5fae5a, 0x9ad36f, 0x6dbb7d], blossom = [0xffb7cf, 0xffc9dc];
+  list.forEach((m, i) => {
+    tm.setMatrixAt(i, m);
+    cm.setMatrixAt(i, m);
+    cm.setColorAt(i, new THREE.Color(i % 5 === 0 ? blossom[i % 2] : greens[i % greens.length]));
   });
-  instances(hero, heroSpots.map(([x, z]) => T(x, z, rnd(1.1, 1.35))), true, 0.006);
-  heroSpots.forEach(([x, z]) => addCircle(x, z, 0.45));
-  const plants = (src, n, s0, s1) => instances(src, scatter(LOW ? Math.ceil(n * 0.4) : n, 2.5, 30).map(([x, z]) => T(x, z, rnd(s0, s1))), false, 0.12);
-  plants(dand, 70, 0.8, 1.2);
-  plants(celan, 60, 0.8, 1.3);
-  plants(peri, 40, 0.7, 1.1);
-  plants(fern, 45, 0.8, 1.4);
-  for (const [x, z, r] of [[-15, -3, 0.4], [9, 17, 2], [20, -12, 4], [-24, 4, 1], [3, 24, 3]]) place(moss, x, z, r, 1.2);
-  for (const [x, z] of [[-9, 9], [14, 22], [-21, -20]]) (place(stump, x, z, rnd(0, 6), 1.1), addCircle(x, z, 0.35, 0.4));
-  // the tree's leaf texture reads grey-silver; push it towards a fuller summer green
-  tree?.traverse((o) => o.material?.name?.includes('leaves') && o.material.color.setRGB(0.55, 0.78, 0.42));
-  instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012);
-  trees.forEach(([x, z]) => addCircle(x, z, 0.5));
-  [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW, 0.04));
-  instances(grass, scatter(LOW ? 350 : 1400, 2, 31).map(([x, z]) => T(x, z, rnd(0.8, 1.5))), false, 0.18);
-  const hedge = [], E = 31.5, step = LOW ? 2.3 : 1.5;
-  for (let t = -E; t <= E; t += step) hedge.push([t, -E], [t, E], [-E, t], [E, t]);
-  [s1, s3].forEach((s, k) => instances(s, hedge.filter((_, i) => i % 2 === k).map(([x, z]) => T(x + rnd(-0.3, 0.3), z + rnd(-0.3, 0.3), rnd(1.6, 2.2))), !LOW, 0.04));
-  for (const z of [-E, E]) addBox(-E - 1, E + 1, z - 0.8, z + 0.8, 99);
-  for (const x of [-E, E]) addBox(x - 0.8, x + 0.8, -E - 1, E + 1, 99);
+  for (const o of [tm, cm]) Object.assign(o, { castShadow: cast, receiveShadow: true }), o.computeBoundingSphere(), scene.add(o);
+  if (cast) inkOf(cm, 0.03, 0.06);
+}
+async function paintedNature(bushModel) {
+  const trees = [...scatter(LOW ? 14 : 22, 12, 29), [-17, 7], [5, -17], [-5, 15], [-22, -14], [22, 10], [-8, 22]];
+  instTree(trees.map(([x, z]) => T(x, z, rnd(0.95, 1.35))), true);
+  trees.forEach(([x, z]) => addCircle(x, z, 0.45));
   const far = [];
-  for (let k = 0; k < (LOW ? 40 : 90); k++) { const a = rnd(0, 6.28), r = rnd(38, 70); far.push(T(Math.cos(a) * r, Math.sin(a) * r, rnd(2.4, 3.6))); }
-  instances(tree, far, false, 0.008);
-  instances(boulder, scatter(LOW ? 15 : 40, 3, 30).map(([x, z]) => T(x, z, rnd(0.08, 0.25))), false);
+  for (let k = 0; k < (LOW ? 30 : 60); k++) { const a = rnd(0, 6.28), r = rnd(36, 60); far.push(T(Math.cos(a) * r, Math.sin(a) * r, rnd(1.8, 2.8))); }
+  instTree(far, false);
+  const E = 31.5, hedge = []; // rounded hedge all around the park
+  for (let t = -E; t <= E; t += 1.6) hedge.push([t, -E], [t, E], [-E, t], [E, t]);
+  const hg = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), sway(toonMat(0x5fae5a), 0.02), hedge.length);
+  hedge.forEach(([x, z], i) => hg.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.5, z), new THREE.Quaternion(), V(1.05, rnd(0.8, 1.1), 1.05))));
+  hg.receiveShadow = true;
+  scene.add(hg);
+  inkOf(hg, 0.02, 0.05);
+  const bush = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.55, 2), sway(toonMat(0x6dbb6a), 0.04), LOW ? 14 : 26);
+  scatter(bush.count, 4, 26).forEach(([x, z], i) => bush.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.3, z), new THREE.Quaternion(), V(rnd(0.9, 1.5), rnd(0.7, 1), rnd(0.9, 1.5)))));
+  Object.assign(bush, { castShadow: !LOW, receiveShadow: true });
+  scene.add(bush);
+  inkOf(bush, 0.04, 0.035);
+  const [dand, celan, peri] = await Promise.all(['dandelion_01', 'celandine_01', 'periwinkle_plant'].map(load));
+  const plants = (src, n, s0, s1) => instances(src, scatter(LOW ? Math.ceil(n * 0.4) : n, 2.5, 29).map(([x, z]) => T(x, z, rnd(s0, s1))), false, 0.12);
+  plants(dand, 60, 0.9, 1.3);
+  plants(celan, 60, 0.9, 1.4);
+  plants(peri, 40, 0.8, 1.2);
+  bushSrc = bushModel;
+}
+const ready = (async () => {
+  const skip = (n) => (PAINTED && ['searsia_lucida', 'shrub_01', 'shrub_03', 'shrub_04', 'grass_medium_01'].includes(n) ? null : load(n)); // painted look doesn't need these
+  const [tree, s1, s2, s3, s4, bench, table, lamp, lantern, pit, boulder, grass] = await Promise.all(
+    ['searsia_lucida', 'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04', 'painted_wooden_bench', 'wooden_picnic_table', 'street_lamp_01', 'wooden_lantern_01', 'stone_fire_pit', 'boulder_01', 'grass_medium_01'].map(skip),
+  );
+  for (const z of [-31.5, 31.5]) addBox(-32.5, 32.5, z - 0.8, z + 0.8, 99); // park edge
+  for (const x of [-31.5, 31.5]) addBox(x - 0.8, x + 0.8, -32.5, 32.5, 99);
+  if (PAINTED) await paintedNature(s2);
+  else {
+    const trees = scatter(16, 19, 30);
+    const heroSpots = [[-17, 7], [5, -17], [-5, 15], [-22, -14], [22, 10], [-8, 22]].slice(0, LOW ? 3 : 6);
+    bushSrc = s2;
+    // detail pass: one leafy hero tree (heavy, so few), flowers, ferns, mossy rocks and stumps
+    const [hero, dand, celan, peri, fern, moss, stump] = await Promise.all(['tree_small_02', 'dandelion_01', 'celandine_01', 'periwinkle_plant', 'fern_02', 'rock_moss_set_01', 'tree_stump_01'].map(load));
+    hero?.traverse((o) => {
+      if (!o.isMesh || !o.material.transparent) return;
+      Object.assign(o.material, { transparent: false, alphaTest: 0.45, depthWrite: true }); // leaf cards: cut-out, no sorting cost
+      if (LOW && o.geometry.index) { // phones: keep about 40% of the leaf cards (2 triangles each)
+        const src = o.geometry.index.array, keep = [];
+        for (let i = 0; i < src.length; i += 6) if (i % 30 < 12) keep.push(...src.subarray(i, i + 6));
+        o.geometry.setIndex(keep);
+      }
+    });
+    instances(hero, heroSpots.map(([x, z]) => T(x, z, rnd(1.1, 1.35))), true, 0.006);
+    heroSpots.forEach(([x, z]) => addCircle(x, z, 0.45));
+    const plants = (src, n, s0, s1) => instances(src, scatter(LOW ? Math.ceil(n * 0.4) : n, 2.5, 30).map(([x, z]) => T(x, z, rnd(s0, s1))), false, 0.12);
+    plants(dand, 70, 0.8, 1.2);
+    plants(celan, 60, 0.8, 1.3);
+    plants(peri, 40, 0.7, 1.1);
+    plants(fern, 45, 0.8, 1.4);
+    for (const [x, z, r] of [[-15, -3, 0.4], [9, 17, 2], [20, -12, 4], [-24, 4, 1], [3, 24, 3]]) place(moss, x, z, r, 1.2);
+    for (const [x, z] of [[-9, 9], [14, 22], [-21, -20]]) (place(stump, x, z, rnd(0, 6), 1.1), addCircle(x, z, 0.35, 0.4));
+    // the tree's leaf texture reads grey-silver; push it towards a fuller summer green
+    tree?.traverse((o) => o.material?.name?.includes('leaves') && o.material.color.setRGB(0.55, 0.78, 0.42));
+    instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012);
+    trees.forEach(([x, z]) => addCircle(x, z, 0.5));
+    [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW, 0.04));
+    instances(grass, scatter(LOW ? 350 : 1400, 2, 31).map(([x, z]) => T(x, z, rnd(0.8, 1.5))), false, 0.18);
+    const hedge = [], E = 31.5, step = LOW ? 2.3 : 1.5;
+    for (let t = -E; t <= E; t += step) hedge.push([t, -E], [t, E], [-E, t], [E, t]);
+    [s1, s3].forEach((s, k) => instances(s, hedge.filter((_, i) => i % 2 === k).map(([x, z]) => T(x + rnd(-0.3, 0.3), z + rnd(-0.3, 0.3), rnd(1.6, 2.2))), !LOW, 0.04));
+    const far = [];
+    for (let k = 0; k < (LOW ? 40 : 90); k++) { const a = rnd(0, 6.28), r = rnd(38, 70); far.push(T(Math.cos(a) * r, Math.sin(a) * r, rnd(2.4, 3.6))); }
+    instances(tree, far, false, 0.008);
+    instances(boulder, scatter(LOW ? 15 : 40, 3, 30).map(([x, z]) => T(x, z, rnd(0.08, 0.25))), false);
+  }
   for (const [x, z, s] of [[-19, -3, 1.4], [18, 15, 1.1], [8, 20, 1.6]]) {
     place(boulder, x, z, rnd(0, 6), s);
     addBox(x - 0.8 * s, x + 0.8 * s, z - 0.6 * s, z + 0.6 * s, 0.75 * s);
