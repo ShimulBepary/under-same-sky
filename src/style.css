@@ -241,3 +241,17 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
 @keyframes meetIn { from { opacity: 0; transform: scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .meetmap { animation: none; } .meetmap-km { transition: none; } }
 @media (max-height: 500px) { .meetmap-card { width: min(520px, 100%); padding: 10px; } .meetmap-from { margin-top: 8px; font-size: 0.85rem; } .meetmap-km { font-size: 1.05rem; margin-bottom: 6px; } }
+
+/* ---------- Sky guide (AI): one shared task for the two of you ---------- */
+.guide { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 2900; width: min(420px, calc(100vw - 460px)); min-width: 260px; padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--paper, #fffdf8) 94%, transparent); backdrop-filter: blur(10px); box-shadow: 0 10px 30px #0003; font-size: 0.9rem; }
+.guide[hidden], body.making .guide { display: none; }
+.guide-who { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.02em; opacity: 0.6; }
+.guide-line { margin: 2px 0 8px; line-height: 1.35; }
+.guide-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.guide-task { font-size: 0.82rem; padding: 4px 10px; border-radius: 999px; background: #ffe3ec; color: #8a2350; }
+.guide.done .guide-task { background: #dff5e3; color: #1d6b34; }
+.guide-new { font-size: 0.78rem; padding: 0.3em 0.8em; background: #efe6f7; border: 0; border-radius: 999px; cursor: pointer; }
+.guide.thinking .guide-line { opacity: 0.5; }
+/* narrow screens: the game panel needs the room while a mini-game runs */
+@media (max-width: 1100px) { body:has(#quest:not([hidden])) .guide { display: none; } }
+@media (max-height: 500px) { .guide { top: 40px; padding: 6px 10px; font-size: 0.78rem; width: min(360px, calc(100vw - 400px)); } .guide-line { margin-bottom: 4px; } }

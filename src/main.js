@@ -1,6 +1,7 @@
 import Peer from 'peerjs';
 import { startSound, toggleMute, isMuted } from './sound.js';
 import { showMeetMap } from './meetmap.js';
+import { initGuide } from './guide.js';
 import { sanitizeImagine, sanitizeItems, fallbackImagine, fallbackPostcard } from '../lib/sanitize.js';
 import { sanitizeLook, DEFAULTS, SKINS, HAIR_COLORS, CLOTH_COLORS, HAIR, TOPS, BOTTOMS } from '../lib/look.js';
 
@@ -112,7 +113,8 @@ function toast(text) {
 }
 
 const status = (t) => ($('#status').textContent = t);
-const log = (e) => state.log.push(e);
+let guide = null; // Sky guide (3D park), set up once the park loads
+const log = (e) => (state.log.push(e), guide?.onLog(e));
 
 // ---------- world items ----------
 // AI gives x 0.05..0.95, y 0.68..0.95; in 3D that maps onto the open lawn around the picnic table
@@ -217,7 +219,7 @@ addEventListener('keyup', (e) => (keys[e.key.toLowerCase()] = false));
 $('#jump')?.addEventListener('click', () => state.mode && jump());
 
 const clampPos = (a) => {
-  a.x = Math.min(W - 30, Math.max(30, a.x));
+  a.x = Math.min(W - 30, Math.max(R3 ? -400 : 30, a.x)); // 3D: the west side opens onto the beach and the sea (x -45 m)
   a.y = Math.min(H - 10, Math.max(TOP + 20, a.y));
 };
 // move with collision: slide along walls one axis at a time
@@ -320,6 +322,55 @@ function emote(kind, from = me, remote = false) {
 }
 document.querySelectorAll('[data-emote]').forEach((b) => b.addEventListener('click', () => emote(b.dataset.emote)));
 
+// ---------- free actions: sit or lie anywhere, pick and give flowers, wade into water ----------
+const POSES = ['rest', 'lie', 'pick', 'drown'];
+function pose(kind) {
+  if (!R3 || !state.mode || me.drown) return;
+  me.tx = null;
+  view.anim('me', kind);
+  send({ t: 'pose', kind });
+  if (kind === 'lie') log('lay down');
+}
+document.querySelectorAll('[data-pose]').forEach((b) => b.addEventListener('click', () => pose(b.dataset.pose)));
+const flowerBtn = $('#flower');
+flowerBtn?.addEventListener('click', () => {
+  if (!R3 || !state.mode || me.drown) return;
+  if (!me.flower) {
+    if (view.inWater(me.x, me.y)) return toast('No flowers in the water');
+    pose('pick');
+    me.flower = ['🌷', '🌸', '🌼', '🌹'][Math.floor(Math.random() * 4)];
+    setTimeout(() => float(me.flower, scr(me.x, me.y, 90).x, scr(me.x, me.y, 90).y), 700);
+    flowerBtn.textContent = `${me.flower} Give the flower`;
+    return toast(`You picked a ${me.flower}. Walk to your person and give it.`);
+  }
+  if (them.el.hidden || dist(me, them) > NEAR) return toast('Walk closer to your person first');
+  const f = me.flower;
+  me.flower = null;
+  flowerBtn.textContent = '🌷 Pick a flower';
+  view.anim('me', 'pick');
+  float(f, scr(them.x, them.y, 90).x, scr(them.x, them.y, 90).y, 3);
+  heartFor('flower', 6, 'a flower');
+  send({ t: 'flower', f });
+  log('gave a flower');
+  if (state.mode === 'solo') setTimeout(() => say(them, `For me? ${f} I love it`, 3000), 600);
+});
+// people can't swim: wade too deep and you go under, then wash up on the shore
+function drown(where) {
+  me.drown = true;
+  me.stun = 2.4;
+  me.tx = null;
+  pose('drown');
+  float('💦', scr(me.x, me.y, 30).x, scr(me.x, me.y, 30).y, 4);
+  toast(where === 'sea' ? "The waves are too strong. You can't swim!" : "You can't swim!");
+  setTimeout(() => {
+    [me.x, me.y] = view.shore(me.x, me.y);
+    me.drown = false;
+    view.anim('me', null);
+    send({ t: 'pose', kind: null });
+    heart(-20, 'nearly drowned');
+  }, 2200);
+}
+
 // ---------- AI calls ----------
 async function ai(body) {
   const c = new AbortController();
@@ -411,7 +462,7 @@ function wire(conn) {
     them.el.hidden = false;
     status('Together 💛');
     say(them, 'Hi you 💛');
-    send({ t: 'hello', items: state.items, x: me.x, y: me.y, place: view?.whereAmI?.() });
+    send({ t: 'hello', items: state.items, x: me.x, y: me.y, place: view?.whereAmI && { ...view.whereAmI(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
     send({ t: 'look', look: myLook });
   });
   conn.on('data', onData);
@@ -428,7 +479,13 @@ function onData(m) {
     [them.tx, them.ty] = [m.x, m.y];
     if (Number.isFinite(m.h)) them.h = Math.min(6, Math.max(0, m.h));
   }
-  else if (m.t === 'emote' && ['hug', 'kiss', 'hold', 'dance', 'sky'].includes(m.kind)) {
+  else if (m.t === 'pose' && (m.kind === null || POSES.includes(m.kind))) view?.anim?.('them', m.kind);
+  else if (m.t === 'flower' && typeof m.f === 'string') {
+    const f = ['🌷', '🌸', '🌼', '🌹'].includes(m.f) ? m.f : '🌷';
+    float(f, scr(me.x, me.y, 90).x, scr(me.x, me.y, 90).y, 3);
+    heartFor('flower', 6, 'a flower from your person');
+    toast(`Your person gave you a ${f}`);
+  } else if (m.t === 'emote' && ['hug', 'kiss', 'hold', 'dance', 'sky'].includes(m.kind)) {
     emote(m.kind, them, true);
     log(m.kind === 'sky' ? 'watched the stars together' : m.kind);
   } else if (m.t === 'items') {
@@ -437,10 +494,13 @@ function onData(m) {
   } else if (m.t === 'hello') {
     if (!state.items.length) addItems(sanitizeItems(m.items, 100));
     if (Number.isFinite(m.x)) [them.x, them.y] = [m.x, m.y];
+    guide?.share(); // a guest who joins late gets the current card
+    if (m.place) state.themPlace = { city: String(m.place.city || '').slice(0, 40), tz: String(m.place.tz || '').slice(0, 40) };
     if (m.place && view?.whereAmI) showMeetMap(view.whereAmI(), { lat: +m.place.lat, lon: +m.place.lon, city: m.place.city, country: m.place.country });
   } else if (m.t === 'postcard' && typeof m.text === 'string') showPostcard(m.text.slice(0, 400));
   else if (m.t === 'look') view?.setLook('them', sanitizeLook(m.look));
   else if (m.t === 'game') games?.onData(m);
+  else if (typeof m.t === 'string' && m.t.startsWith('guide')) guide?.onData(m);
   else if (m.t === 'chat' && typeof m.text === 'string') addChat('them', m.text.slice(0, 200));
   else if (m.t === 'hangup') endCall('Call ended');
 }
@@ -505,6 +565,7 @@ $('#chat-form')?.addEventListener('submit', (e) => {
   if (state.mode !== 'solo' && !state.conn?.open) return toast('Your person is not here yet');
   $('#chat-msg').value = '';
   addChat('me', text);
+  log('chatted');
   if (state.mode === 'solo') setTimeout(() => addChat('them', pick(REPLIES)), rand(900, 1800));
   else send({ t: 'chat', text });
 });
@@ -703,6 +764,8 @@ if (R3 && matchMedia('(pointer: coarse)').matches) {
 const games = R3
   ? (await import('./games.js')).init({ me, them, state, heart, toast, say, send, status, log, dist, float, scr, NEAR, view })
   : null;
+if (import.meta.env.DEV) window.__ss = { me, them, state, view, go: (x, z) => ([me.x, me.y, me.tx] = [500 + x / 0.05, 500 + z / 0.05, null]) }; // dev-only test hook, stripped from builds
+guide = R3 ? initGuide({ state, me, them, heart, ai, send, dist, NEAR, view, games }) : null;
 
 // ---------- loop ----------
 let last = performance.now(), sendT = 0;
@@ -747,6 +810,8 @@ function frame(now) {
     clampPos(them);
     if (state.mode === 'solo') physics(them, dt);
     games?.tick(dt);
+    if (R3 && !me.drown && me.h < 0.3 && !games?.swims()) { const w = view.inWater?.(me.x, me.y); if (w) drown(w); }
+    guide?.tick(dt, log);
     if (state.holding && dist(me, them) > NEAR * 3) {
       state.holding = false;
       heart(-5, 'you let go of each other');

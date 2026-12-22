@@ -1,4 +1,5 @@
 import { sanitizeImagine } from '../lib/sanitize.js';
+import { TASKS, sanitizeGuide } from '../lib/guide.js';
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
@@ -17,6 +18,17 @@ Use only the real events listed below and invent nothing. Address them as "you t
 Reply with JSON only: {"text": string}
 Events:`;
 
+const GUIDE = `You are the Sky guide in "Under Same Sky", a small 3D park where two people who live far apart spend time together online.
+Read what they have done this session and their real-world context, then suggest the ONE next thing that would bring them closer right now.
+Rules:
+- Pick exactly one task id from this list (anything else is rejected): ${Object.entries(TASKS).map(([id, t]) => `${id} (${t.label})`).join(', ')}.
+- Prefer something they have not done yet. Never repeat a task from "done" unless everything is done.
+- Use the context: hug, hold, kiss and dance need them standing close; if they are not close, pick meet first; late evening or night for either of them suits quiet things (stars, sunset, chat); low hearts need closeness (hug, hold); if one of them is alone with an AI partner, still talk to "you two".
+- If their local times differ a lot, mention it kindly (for example that it is late for one of them).
+- line: one warm, specific sentence (at most 22 words), addressed to "you two", that says what to do and why it fits this moment. No clichés, no emojis spam (at most one emoji).
+Reply with JSON only: {"line": string, "task": string}
+Session:`;
+
 const list = (v, n, len) => (Array.isArray(v) ? v : []).filter((s) => typeof s === 'string').slice(-n).map((s) => s.slice(0, len));
 
 export default async function handler(req, res) {
@@ -31,6 +43,17 @@ export default async function handler(req, res) {
     prompt = `${IMAGINE}\nAlready in the park: ${have}\nWish: ${b.wish.slice(0, 200)}`;
   } else if (b.kind === 'postcard' && list(b.log, 30, 100).length) {
     prompt = `${POSTCARD}\n${list(b.log, 30, 100).map((s) => `- ${s}`).join('\n')}`;
+  } else if (b.kind === 'guide' && b.ctx && typeof b.ctx === 'object') {
+    const c = b.ctx, str = (v, n) => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, n) : '');
+    const ctx = {
+      recent: list(c.recent, 12, 80), done: list(c.done, 13, 12), hearts: Math.round(Number(c.hearts) || 0),
+      minutes_together: Math.round(Number(c.minutes) || 0), seconds_apart: Math.round(Number(c.apart) || 0),
+      standing_close_enough_to_touch: !!c.near,
+      partner: c.solo ? 'AI partner (playing alone)' : 'their real person, online',
+      you: { city: str(c.me?.city, 40), local_time: str(c.me?.time, 8), weather: str(c.me?.weather, 40) },
+      them: c.solo ? null : { city: str(c.them?.city, 40), local_time: str(c.them?.time, 8) },
+    };
+    prompt = `${GUIDE}\n${JSON.stringify(ctx)}`;
   } else {
     return res.status(400).json({ error: 'Bad request' });
   }
@@ -47,8 +70,9 @@ export default async function handler(req, res) {
     if (!r.ok) return res.status(502).json({ error: `AI error ${r.status}` });
     const data = await r.json();
     const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '{}';
-    const out = JSON.parse(raw);
+    let out = JSON.parse(raw);
     if (b.kind === 'imagine') return res.status(200).json(sanitizeImagine(out));
+    if (b.kind === 'guide') return (out = sanitizeGuide(out)) ? res.status(200).json(out) : res.status(502).json({ error: 'Bad guide' });
     const text = typeof out.text === 'string' ? out.text.replace(/[<>]/g, '').slice(0, 400) : '';
     return text ? res.status(200).json({ text }) : res.status(502).json({ error: 'Empty postcard' });
   } catch {

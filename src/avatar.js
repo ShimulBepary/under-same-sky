@@ -265,6 +265,8 @@ export class Avatar {
     else if (act === 'dance') this.play('Dance_Loop', 0.3);
     else if (act === 'sit') this.play('Sitting_Idle_Loop', 0.4);
     else if (act === 'talk') this.play('Idle_Talking_Loop', 0.4);
+    else if (act === 'pick') this.play('Interact', 0.25);
+    else if (act === 'drown') this.play('Jump_Loop', 0.2); // arms up, kicking
     else {
       // gait with hysteresis: switching up needs a bit more speed than switching down, so it never flickers
       const g = this.gait || 0, up = (n, a, b) => (g >= n ? a : b);

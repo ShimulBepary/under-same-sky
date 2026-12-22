@@ -37,6 +37,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
 camera.position.set(0, 7, 12);
+if (import.meta.env.DEV) window.__cam = camera; // dev-only test hook
 const PAINTED = new URLSearchParams(location.search).get('look') !== 'real';
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: LOW ? 0 : PAINTED ? 2 : 4 });
 composer.addPass(new RenderPass(scene, camera));
@@ -247,7 +248,7 @@ const animeSky = (() => {
   const clouds = [];
   for (let i = 0; i < 16; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false, transparent: true }));
-    const a = rnd(0, 6.28), r = rnd(200, 320);
+    const a = Math.PI + rnd(0.7, 2 * Math.PI - 0.7), r = rnd(200, 320); // none in the west: the sunset sun sets there, clear of clouds
     s.position.set(Math.cos(a) * r, rnd(40, 130), Math.sin(a) * r);
     s.scale.set(rnd(130, 220), rnd(80, 130), 1);
     g.add(s);
@@ -936,7 +937,7 @@ export function ground(x, y, h = 0) {
 }
 export function blocked(x, y, h = 0) {
   const [mx, mz] = toM(x, y), R = 0.3;
-  if (Math.abs(mx) > 34 || Math.abs(mz) > 34) return true;
+  if (mx < -45 || mx > 34 || Math.abs(mz) > 34) return true; // west edge runs out into the sea
   for (const s of solids) {
     if (s.top <= h + 0.45) continue;
     if (s.r ? Math.hypot(mx - s.cx, mz - s.cz) < s.r + R : mx > s.x0 - R && mx < s.x1 + R && mz > s.z0 - R && mz < s.z1 + R) return true;
@@ -976,14 +977,26 @@ export function addPond(x, z, r) {
   const water = mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshStandardMaterial({ color: 0x24505e, roughness: 0.06, metalness: 0.2 }), x, 0.03, z);
   water.rotation.x = -Math.PI / 2;
   water.castShadow = false;
-  pondSolid = { cx: x, cz: z, r: r - 0.1, top: 99 }; // people can't walk on water (swimming animals can: setPondOpen)
-  solids.push(pondSolid);
+  pond = { cx: x, cz: z, r }; // anyone can wade in; people who can't swim drown (main.js)
   const rim = mesh(new THREE.TorusGeometry(r, 0.22, 8, 56), mat.stone, x, 0.04, z);
   rim.rotation.x = -Math.PI / 2;
   rim.scale.z = 0.5;
 }
-let bushSrc, benchSrc, pondSolid;
-export const setPondOpen = (open) => pondSolid && (pondSolid.top = open ? -1 : 99);
+let bushSrc, benchSrc, pond;
+export const setPondOpen = () => {}; // water is always open now; swimming is decided in main.js
+// 'sea' past the waterline, 'pond' inside the pond, else null
+export function inWater(x, y) {
+  const [mx, mz] = toM(x, y);
+  if (mx < -38.8) return 'sea';
+  return pond && Math.hypot(mx - pond.cx, mz - pond.cz) < pond.r - 0.35 ? 'pond' : null;
+}
+// nearest dry spot: up the beach, or just outside the pond rim
+export function shore(x, y) {
+  const [mx, mz] = toM(x, y);
+  if (mx < -38.8 || !pond) return toL(-34, mz);
+  const a = Math.atan2(mz - pond.cz, mx - pond.cx);
+  return toL(pond.cx + Math.cos(a) * (pond.r + 1.2), pond.cz + Math.sin(a) * (pond.r + 1.2));
+}
 export function addBench(x, z, rot) {
   ready.then(() => place(benchSrc, x, z, rot));
 }
@@ -1132,10 +1145,12 @@ export function update(me, them, showThem, dt) {
     let rx = 0;
     if (p.anim === 'kiss' && p.t < 0.9) rx = 0.18 * Math.sin((p.t / 0.9) * Math.PI);
     else if (p.anim === 'fall' && p.t < 1.4) rx = Math.PI / 2 * Math.min(1, Math.sin(Math.min(1, p.t / 1.4) * Math.PI) * 1.6);
-    else if (!((p.anim === 'hug' && p.t < 1.3) || (p.anim === 'dance' && p.t < 3) || (p.anim === 'sit' && !moving) || (p.anim === 'slide' && p.t < 2.5))) p.anim = null;
+    else if (p.anim === 'lie' && !moving) rx = -Math.PI / 2 * Math.min(1, p.t / 0.6); // on your back, looking at the sky
+    else if (!((p.anim === 'hug' && p.t < 1.3) || (p.anim === 'dance' && p.t < 3) || ((p.anim === 'sit' || p.anim === 'rest') && !moving) || (p.anim === 'slide' && p.t < 2.5) || (p.anim === 'pick' && p.t < 1.6) || (p.anim === 'drown' && p.t < 2.2))) p.anim = null;
     p.body.rotation.set(rx, 0, 0);
-    const act = p.anim === 'sit' || p.anim === 'slide' ? 'sit' : close && key === 'me' ? 'talk' : p.anim;
-    p.body.position.y = 0;
+    const act = ['sit', 'slide', 'rest'].includes(p.anim) ? 'sit' : close && key === 'me' ? 'talk' : p.anim;
+    // sitting on the grass: the bench pose, lowered to the ground; lying: lifted so the body rests on the grass; drowning: sink
+    p.body.position.y = p.anim === 'rest' ? -0.36 * Math.min(1, p.t / 0.4) : p.anim === 'lie' ? 0.14 : p.anim === 'drown' ? -Math.min(1.7, p.t * 1.1) : 0;
     if (!p.beast) p.av.update(dt, p.spd, Math.abs(a.vh || 0) > 0.5, act);
     const b = p.beast; // animal limbs: legs swing, wings flap, caterpillar ripples
     if (b) {

@@ -522,6 +522,8 @@ export function init(c) {
     frozen: () => (g.mode === 'hide' && g.iSeek && g.phase === 'hide') || (g.mode === 'swing' && g.role === 'ride') || g.mode === 'slide',
     speedMul: () => (g.animal ? ANIMALS[g.animal].speed : 1),
     jumpMul: () => (g.animal ? ANIMALS[g.animal].jump : 1),
+    playing: () => !!g.mode,
+    swims: () => ['swan', 'otter', 'fox', 'wolf', 'cat', 'caterpillar', 'butterfly'].includes(g.animal),
     gravityMul: () => (g.animal ? ANIMALS[g.animal].gravity ?? 1 : 1),
     // returns true when the game drives the AI partner this frame
     bot(dt, moveToward) {

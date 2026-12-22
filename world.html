@@ -45,6 +45,9 @@
         <button data-emote="dance">💃 Dance</button>
         <button id="jump" title="Space">⤴ Jump</button>
         <button data-emote="sky">🌙 Watch the sky</button>
+        <button data-pose="rest">🪑 Sit</button>
+        <button data-pose="lie">🛌 Lie down</button>
+        <button id="flower">🌷 Pick a flower</button>
       </div>
       <form id="imagine" class="imagine">
         <label for="wish" class="sr-only">Imagine something for your world</label>
@@ -108,6 +111,11 @@
       </form>
     </section>
     <aside id="quest" class="quest" hidden aria-live="polite"></aside>
+    <aside id="guide" class="guide" hidden aria-live="polite" aria-label="Sky guide">
+      <span class="guide-who">🌙 Sky guide</span>
+      <p class="guide-line"></p>
+      <div class="guide-row"><b class="guide-task"></b><button type="button" class="guide-new" aria-label="Ask the Sky guide for another idea">💡 New idea</button></div>
+    </aside>
     <div id="cover" class="cover" hidden><p></p></div>
 
     <section id="postcard" class="overlay" hidden>
