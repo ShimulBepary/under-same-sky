@@ -407,6 +407,7 @@ const ready = (async () => {
     ['searsia_lucida', 'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04', 'painted_wooden_bench', 'wooden_picnic_table', 'street_lamp_01', 'wooden_lantern_01', 'stone_fire_pit', 'boulder_01', 'grass_medium_01'].map(load),
   );
   const trees = [...scatter(16, 19, 30), [-17, 7], [5, -17], [-5, 15]];
+  bushSrc = s2;
   instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012);
   trees.forEach(([x, z]) => addCircle(x, z, 0.5));
   [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW, 0.04));
@@ -444,15 +445,78 @@ loadRealSky();
 // ---------- people ----------
 function person(color) {
   const g = new THREE.Group(), body = new THREE.Group();
+  const human = new THREE.Group();
   const skin = new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.25 });
-  mesh(new THREE.CapsuleGeometry(0.3, 0.62, 8, 20), skin, 0, 0.62, 0, body);
+  mesh(new THREE.CapsuleGeometry(0.3, 0.62, 8, 20), skin, 0, 0.62, 0, human);
   const eye = new THREE.MeshStandardMaterial({ color: 0x2b2140, roughness: 0.3 });
-  for (const dx of [-0.1, 0.1]) mesh(new THREE.SphereGeometry(0.045, 12, 8), eye, dx, 0.92, 0.27, body).scale.set(1, 1.5, 0.6);
+  for (const dx of [-0.1, 0.1]) mesh(new THREE.SphereGeometry(0.045, 12, 8), eye, dx, 0.92, 0.27, human).scale.set(1, 1.5, 0.6);
+  body.add(human);
   g.add(body);
   scene.add(g);
-  return { g, body, yaw: 0, anim: null, t: 0, px: 0, pz: 0 };
+  return { g, body, human, yaw: 0, anim: null, t: 0, px: 0, pz: 0, beast: null };
 }
 const P = { me: person(0xff7a9c), them: person(0x7aa7ff) };
+
+// ---------- animals for "us as animals" (built from shapes; forward is +z) ----------
+const fur = (c, r = 0.95) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+const EYE = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2 });
+function eyes(parent, x, y, z, r = 0.025) {
+  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(r, 10, 8), EYE, s * x, y, z, parent);
+}
+function quadruped(g, color, s, ear) {
+  const m = fur(color), legs = [];
+  mesh(new THREE.CapsuleGeometry(0.2 * s, 0.55 * s, 6, 14), m, 0, 0.45 * s, 0, g).rotation.x = Math.PI / 2;
+  mesh(new THREE.SphereGeometry(0.17 * s, 16, 12), m, 0, 0.62 * s, 0.44 * s, g);
+  mesh(new THREE.ConeGeometry(0.08 * s, 0.2 * s, 10), m, 0, 0.58 * s, 0.63 * s, g).rotation.x = Math.PI / 2;
+  mesh(new THREE.SphereGeometry(0.03 * s, 8, 6), EYE, 0, 0.6 * s, 0.73 * s, g); // nose
+  eyes(g, 0.07 * s, 0.68 * s, 0.57 * s, 0.022 * s);
+  for (const dx of [-0.09, 0.09]) mesh(new THREE.ConeGeometry(0.05 * s, ear * s, 6), m, dx * s, (0.76 + ear / 2) * s, 0.4 * s, g);
+  for (const [dx, dz] of [[-0.1, 0.24], [0.1, 0.24], [-0.1, -0.24], [0.1, -0.24]]) {
+    const hip = new THREE.Group();
+    hip.position.set(dx * s, 0.36 * s, dz * s);
+    mesh(new THREE.CylinderGeometry(0.045 * s, 0.035 * s, 0.36 * s, 6), m, 0, -0.18 * s, 0, hip);
+    g.add(hip);
+    legs.push(hip);
+  }
+  mesh(new THREE.CylinderGeometry(0.025 * s, 0.065 * s, 0.45 * s, 6), m, 0, 0.58 * s, -0.5 * s, g).rotation.x = -0.9;
+  return { legs };
+}
+function buildAnimal(kind, who) {
+  const g = new THREE.Group(), shade = (c) => new THREE.Color(c).offsetHSL(0, 0, who === 'them' ? 0.07 : 0);
+  let rig = {};
+  if (kind === 'wolf') rig = quadruped(g, shade(0x8a857e), 1.1, 0.17);
+  else if (kind === 'cat') rig = quadruped(g, shade(0xd4873e), 0.62, 0.15);
+  else if (kind === 'otter') (rig = quadruped(g, shade(0x5b3f2a), 0.8, 0.04)), g.scale.set(1, 0.75, 1.25);
+  else if (kind === 'swan') {
+    const white = fur(shade(0xf2f0ea), 0.6);
+    mesh(new THREE.SphereGeometry(0.3, 20, 14), white, 0, 0.3, -0.05, g).scale.set(0.85, 0.6, 1.3);
+    const neck = new THREE.CatmullRomCurve3([V(0, 0.35, 0.22), V(0, 0.65, 0.3), V(0, 0.9, 0.18), V(0, 1.02, 0.3)]);
+    mesh(new THREE.TubeGeometry(neck, 16, 0.045, 8), white, 0, 0, 0, g);
+    mesh(new THREE.SphereGeometry(0.075, 12, 10), white, 0, 1.03, 0.33, g);
+    mesh(new THREE.ConeGeometry(0.03, 0.13, 8), fur(0xe8752a, 0.5), 0, 1.01, 0.45, g).rotation.x = Math.PI / 2;
+    eyes(g, 0.05, 1.06, 0.36, 0.015);
+  } else if (kind === 'caterpillar') {
+    const green = fur(shade(0x7fb83a), 0.7);
+    rig.segs = [];
+    for (let i = 0; i < 7; i++) rig.segs.push(mesh(new THREE.SphereGeometry(i ? 0.1 : 0.12, 14, 10), green, 0, 0.1, 0.32 - i * 0.12, g));
+    eyes(g, 0.05, 0.16, 0.43, 0.02);
+    for (const dx of [-0.04, 0.04]) mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.15, 4), EYE, dx, 0.27, 0.34, g);
+  } else if (kind === 'butterfly') {
+    mesh(new THREE.CapsuleGeometry(0.03, 0.25, 4, 8), EYE, 0, 0.6, 0, g).rotation.x = Math.PI / 2;
+    const wingMat = new THREE.MeshStandardMaterial({ color: who === 'them' ? 0x5aa9ff : 0xff8a3d, roughness: 0.5, side: THREE.DoubleSide });
+    rig.wings = [-1, 1].map((sd) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(0, 0.6, 0);
+      const w = mesh(new THREE.CircleGeometry(0.22, 20), wingMat, sd * 0.2, 0, 0, pivot);
+      w.rotation.x = -Math.PI / 2;
+      w.scale.set(1, 1.3, 1);
+      g.add(pivot);
+      return { pivot, sd };
+    });
+  }
+  return { g, ...rig };
+}
+
 
 // ---------- imagined items ----------
 const items = [];
@@ -514,6 +578,45 @@ export function blocked(x, y, h = 0) {
   }
   return false;
 }
+export function setAnimal(who, kind) {
+  const p = P[who];
+  if (p.beast) p.body.remove(p.beast.g);
+  p.beast = kind ? buildAnimal(kind, who) : null;
+  if (p.beast) p.body.add(p.beast.g);
+  p.human.visible = !kind;
+}
+// games signpost + pond (positions come from games.js)
+export function addSign(x, z) {
+  mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.7, 8), mat.wood, x, 0.85, z);
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [256, 128];
+  const k = c.getContext('2d');
+  k.fillStyle = '#6b4a2f';
+  k.fillRect(0, 0, 256, 128);
+  k.fillStyle = '#fff3e0';
+  k.font = 'bold 40px Nunito, sans-serif';
+  k.textAlign = 'center';
+  k.fillText('Games', 128, 58);
+  k.font = '38px "Segoe UI Emoji","Apple Color Emoji",sans-serif';
+  k.fillText('🙈 🐾', 128, 106);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const board = mesh(new THREE.BoxGeometry(1.1, 0.55, 0.06), [mat.wood, mat.wood, mat.wood, mat.wood, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }), mat.wood], x, 1.5, z + 0.05);
+  board.rotation.y = 0.35;
+  addCircle(x, z, 0.15);
+}
+export function addPond(x, z, r) {
+  const water = mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshStandardMaterial({ color: 0x24505e, roughness: 0.06, metalness: 0.2 }), x, 0.03, z);
+  water.rotation.x = -Math.PI / 2;
+  water.castShadow = false;
+  const rim = mesh(new THREE.TorusGeometry(r, 0.22, 8, 56), mat.stone, x, 0.04, z);
+  rim.rotation.x = -Math.PI / 2;
+  rim.scale.z = 0.5;
+}
+let bushSrc;
+export function addBush(x, z) {
+  ready.then(() => place(bushSrc, x, z, rnd(0, 6), 1.4));
+}
 export function anim(who, kind) {
   Object.assign(P[who], { anim: kind, t: 0 });
 }
@@ -544,6 +647,13 @@ export function update(me, them, showThem, dt) {
     p.body.scale.set(sx, sy, sx);
     p.body.rotation.set(rx, ry, 0);
     p.body.position.y = by;
+    const b = p.beast; // animal limbs: legs swing, wings flap, caterpillar ripples
+    if (b) {
+      b.legs?.forEach((l, i) => (l.rotation.x = moving ? Math.sin(time * 14 + (i % 3 ? Math.PI : 0)) * 0.6 : 0));
+      b.wings?.forEach((w) => (w.pivot.rotation.z = w.sd * Math.sin(time * 18) * 0.8));
+      b.segs?.forEach((sg, i) => (sg.position.y = 0.1 + (moving ? Math.max(0, Math.sin(time * 9 - i * 0.9)) * 0.06 : 0)));
+      if (b.wings) p.body.position.y += 0.3 + Math.sin(time * 3) * 0.08;
+    }
   }
   const mp = P.me.g.position;
   focus.lerp(mp, Math.min(1, dt * 6));
