@@ -26,7 +26,7 @@ function makeAvatar(cls, label, x, y) {
   return { el, id: cls, x, y, tx: null, ty: null, h: 0, vh: 0, peak: 0, stun: 0 };
 }
 const me = makeAvatar('me', 'You', 420, R3 ? 560 : 500);
-const them = makeAvatar('them', 'Your person', 580, R3 ? 560 : 500);
+const them = makeAvatar('them', 'Your person', 580, R3 ? 620 : 500); // 3D: just past the picnic table, not inside it
 them.el.hidden = true;
 
 function say(a, text, ms = 4000) {
@@ -200,9 +200,9 @@ const clampPos = (a) => {
 };
 // move with collision: slide along walls one axis at a time
 function tryMove(a, dx, dy) {
-  const x0 = a.x, y0 = a.y;
-  if (!view?.blocked(a.x + dx, a.y, a.h)) a.x += dx;
-  if (!view?.blocked(a.x, a.y + dy, a.h)) a.y += dy;
+  const x0 = a.x, y0 = a.y, stuck = view?.blocked(a.x, a.y, a.h); // already inside something: let them walk out
+  if (stuck || !view?.blocked(a.x + dx, a.y, a.h)) a.x += dx;
+  if (stuck || !view?.blocked(a.x, a.y + dy, a.h)) a.y += dy;
   return a.x !== x0 || a.y !== y0;
 }
 function moveToward(a, dt, speed = SPEED) {
@@ -434,6 +434,7 @@ function host() {
 }
 function join(code) {
   me.x = 580;
+  if (R3) me.y = 620; // beside the picnic table, not inside it
   const peer = new Peer();
   status(`Joining ${code}…`);
   peer.on('open', () => wire(peer.connect(peerId(code), { reliable: true })));

@@ -424,8 +424,29 @@ const ready = (async () => {
   const [tree, s1, s2, s3, s4, bench, table, lamp, lantern, pit, boulder, grass] = await Promise.all(
     ['searsia_lucida', 'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04', 'painted_wooden_bench', 'wooden_picnic_table', 'street_lamp_01', 'wooden_lantern_01', 'stone_fire_pit', 'boulder_01', 'grass_medium_01'].map(load),
   );
-  const trees = [...scatter(16, 19, 30), [-17, 7], [5, -17], [-5, 15]];
+  const trees = scatter(16, 19, 30);
+  const heroSpots = [[-17, 7], [5, -17], [-5, 15], [-22, -14], [22, 10], [-8, 22]].slice(0, LOW ? 3 : 6);
   bushSrc = s2;
+  // detail pass: one leafy hero tree (heavy, so few), flowers, ferns, mossy rocks and stumps
+  const [hero, dand, celan, peri, fern, moss, stump] = await Promise.all(['tree_small_02', 'dandelion_01', 'celandine_01', 'periwinkle_plant', 'fern_02', 'rock_moss_set_01', 'tree_stump_01'].map(load));
+  hero?.traverse((o) => {
+    if (!o.isMesh || !o.material.transparent) return;
+    Object.assign(o.material, { transparent: false, alphaTest: 0.45, depthWrite: true }); // leaf cards: cut-out, no sorting cost
+    if (LOW && o.geometry.index) { // phones: keep about 40% of the leaf cards (2 triangles each)
+      const src = o.geometry.index.array, keep = [];
+      for (let i = 0; i < src.length; i += 6) if (i % 30 < 12) keep.push(...src.subarray(i, i + 6));
+      o.geometry.setIndex(keep);
+    }
+  });
+  instances(hero, heroSpots.map(([x, z]) => T(x, z, rnd(1.1, 1.35))), true, 0.006);
+  heroSpots.forEach(([x, z]) => addCircle(x, z, 0.45));
+  const plants = (src, n, s0, s1) => instances(src, scatter(LOW ? Math.ceil(n * 0.4) : n, 2.5, 30).map(([x, z]) => T(x, z, rnd(s0, s1))), false, 0.12);
+  plants(dand, 70, 0.8, 1.2);
+  plants(celan, 60, 0.8, 1.3);
+  plants(peri, 40, 0.7, 1.1);
+  plants(fern, 45, 0.8, 1.4);
+  for (const [x, z, r] of [[-15, -3, 0.4], [9, 17, 2], [20, -12, 4], [-24, 4, 1], [3, 24, 3]]) place(moss, x, z, r, 1.2);
+  for (const [x, z] of [[-9, 9], [14, 22], [-21, -20]]) (place(stump, x, z, rnd(0, 6), 1.1), addCircle(x, z, 0.35, 0.4));
   // the tree's leaf texture reads grey-silver; push it towards a fuller summer green
   tree?.traverse((o) => o.material?.name?.includes('leaves') && o.material.color.setRGB(0.55, 0.78, 0.42));
   instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))), true, 0.012);
