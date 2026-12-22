@@ -2,7 +2,7 @@ import { sanitizeImagine } from '../lib/sanitize.js';
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
-const IMAGINE = `You build things inside "Same Sky", a cosy 2D park shared by two people who live far apart.
+const IMAGINE = `You build things inside "Under Same Sky", a cosy 2D park shared by two people who live far apart.
 The player types a wish. Turn it into 1 to 5 objects placed in the park.
 Reply with JSON only: {"say": string, "partner_line": string, "items": [{"emoji": string, "name": string, "x": number, "y": number}]}
 - emoji: exactly one emoji that looks like the object.
@@ -12,7 +12,7 @@ Reply with JSON only: {"say": string, "partner_line": string, "items": [{"emoji"
 - partner_line: what their partner says when they see it, at most 12 words, casual and kind.
 - Keep it wholesome. If the wish is sexual, violent or hateful, return an empty items list and a gentle "say" that suggests something cosy instead.`;
 
-const POSTCARD = `Write a short postcard (2 or 3 sentences, at most 55 words) to two people who live far apart, about the date they just had together in Same Sky, a small shared park.
+const POSTCARD = `Write a short postcard (2 or 3 sentences, at most 55 words) to two people who live far apart, about the date they just had together in Under Same Sky, a small shared park.
 Use only the real events listed below and invent nothing. Address them as "you two". Warm and simple, no clichés.
 Reply with JSON only: {"text": string}
 Events:`;

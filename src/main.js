@@ -358,7 +358,7 @@ function showPostcard(text) {
   localStorage.setItem('samesky.postcards', JSON.stringify(saved.slice(-50)));
   $('#cards').textContent = `📮 ${saved.length}`;
 }
-$('#pc-copy').addEventListener('click', () => navigator.clipboard?.writeText(`${$('#pc-text').textContent}\n\nSame Sky · ${location.origin}`).then(() => toast('Postcard copied')));
+$('#pc-copy').addEventListener('click', () => navigator.clipboard?.writeText(`${$('#pc-text').textContent}\n\nUnder Same Sky · ${location.origin}`).then(() => toast('Postcard copied')));
 $('#pc-close').addEventListener('click', () => {
   $('#postcard').hidden = true;
   world.classList.remove('night');
