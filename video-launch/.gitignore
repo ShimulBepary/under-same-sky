@@ -10,3 +10,9 @@ film/assets/*.wav
 # reference stills are other studios' frames: kept local only
 refs/*.jpg
 STORYLINES.md
+voice/lines/
+voice/retake/
+voice/samples/
+voice/*.mp3
+voice/ref_m.flac
+out/

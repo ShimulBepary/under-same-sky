@@ -49,6 +49,81 @@ async function pre(g, fn, sec = 3) {
 }
 
 const SHOTS = {
+  // ---------- how to play: the game's own camera and buttons on screen ----------
+  // walk to the Games sign, press Hide and seek, count with eyes closed, then find them
+  async how_hide(g) {
+    await pre(g, () => { gameCam(); put('me', -3.5, 3.2); put('them', -2.4, 3.4); }, 1);
+    await g.ev(() => goTo('me', -3.5, 0.2));
+    await g.run(2.6);
+    await g.ev(() => click('[data-game="hide"]'));
+    await g.run(3); // "Eyes closed…" on screen
+    g.stop(); await g.run(9.5); // the rest of the count, unrecorded
+    const [x, z] = await g.ev(() => [(__ss.them.x - 500) * 0.05, (__ss.them.y - 500) * 0.05]);
+    console.log('  hid at', x.toFixed(1), z.toFixed(1));
+    await g.ev(([x, z]) => put('me', x + 4.5, z + 2.5), [x, z]); await g.run(0.6);
+    g.take(g.name + '_found'); // its own folder, so the button press above is kept
+    await g.ev(([x, z]) => goTo('me', x + 0.9, z + 0.5), [x, z]);
+    return 5;
+  },
+  // the character maker: reopen it and click through a few looks
+  async how_maker(g) {
+    await pre(g, () => { gameCam(); click('#look-btn'); }, 1);
+    const picks = await g.ev(() => [...document.querySelectorAll('#maker [data-k]:not([type=range])')].map((b, i) => i).filter((i) => i % 3 === 1).slice(0, 6));
+    for (const i of picks) { await g.ev((i) => document.querySelectorAll('#maker [data-k]:not([type=range])')[i].click(), i); await g.run(0.8); }
+    return 0.4;
+  },
+  // walk up, kiss, then dance
+  async how_kiss_dance(g) {
+    await pre(g, () => { gameCam(); put('me', -2.2, 8); put('them', 0.8, 8); __ss.view.face?.('them', -1.57); }, 1);
+    await g.ev(() => goTo('me', -0.1, 8)); await g.run(1.6);
+    await g.ev(() => click('[data-emote="kiss"]')); await g.run(2.6);
+    await g.ev(() => click('[data-emote="dance"]'));
+    return 3.2;
+  },
+  // open the chat, type, the partner answers
+  async how_chat(g) {
+    await pre(g, () => { gameCam(); put('me', 2, 6); put('them', 3.2, 6.3); click('#chat-btn'); }, 1);
+    await g.ev(() => { document.querySelector('#chat-msg').value = 'Come see the pond with me?'; });
+    await g.run(1.2);
+    await g.ev(() => document.querySelector('#chat-form').requestSubmit());
+    return 3.2;
+  },
+  // type a wish, the picnic appears
+  async how_imagine(g) {
+    // the wish box sits in the bottom bar in the game; the rig's full-screen stage squashes it, so put it back there
+    await pre(g, () => { gameCam(); put('me', -0.4, 10.8); put('them', 0.8, 11); Object.assign(document.querySelector('#imagine').style, { position: 'fixed', left: '50%', bottom: '28px', transform: 'translateX(-50%)', width: '560px', height: '52px', zIndex: 50 }); }, 1);
+    const w = 'a picnic with fairy lights';
+    for (let i = 1; i <= w.length; i += 3) { await g.ev((t) => { document.querySelector('#wish').value = t; }, w.slice(0, i)); await g.run(0.1); }
+    await g.ev((t) => { document.querySelector('#wish').value = t; const r = Math.random; Math.random = () => 0.5; setTimeout(() => (Math.random = r), 2500); document.querySelector('#imagine').requestSubmit(); }, w); // the items land centre-front instead of a random spot
+    return 4.5;
+  },
+  // sit on the swing; the partner pushes from behind
+  async how_swing(g) {
+    await pre(g, () => { gameCam(); put('me', 10.2, -5.8); put('them', 12.6, -6.2); }, 1);
+    await g.ev(() => goTo('me', 10.4, -7.4));
+    await g.run(1.6);
+    await g.ev(() => { click('#spot button'); cam({ p0: [4.2, 2.0, -6.2], p1: [4.8, 1.9, -7.4], l0: [11, 1.3, -9], dur: 7, fov: 42 }); });
+    return 7;
+  },
+  // walk to the foot of the slide, press the button, both go down
+  async how_slide(g) {
+    await pre(g, () => { gameCam(); put('me', 11, -8.2); put('them', 12.4, -8.6); }, 1);
+    await g.ev(() => goTo('me', 11, -10.8));
+    await g.run(1.6);
+    await g.ev(() => { click('#spot button'); cam({ p0: [16.5, 2.6, -11.5], p1: [16.2, 2.4, -12.2], l0: [11, 1.0, -13], dur: 6.5, fov: 44 }); });
+    return 6.5;
+  },
+  // at the Games sign: Us as animals
+  async how_animals(g) {
+    await pre(g, () => { gameCam(); put('me', -3.5, 3.2); put('them', -2.4, 3.4); }, 1);
+    await g.ev(() => goTo('me', -3.5, 0.2));
+    await g.run(2.6);
+    await g.ev(() => click('[data-game="animals"]'));
+    await g.run(1.2);
+    await g.ev(() => goTo('me', 1.5, 4.5));
+    return 4;
+  },
+
   // 0-7: alone at night, the camera rises from behind into the stars
   async night_alone(g) {
     await pre(g, () => { put('me', -24.5, 7); put('them', 30, 30); hideThem(); deepNight(); });
@@ -162,6 +237,12 @@ const SHOTS = {
   },
 
   // pull back and up over the night park
+  // them, alone at night in the park under the lamps (the right half of the opening)
+  async them_park(g) {
+    await pre(g, () => { put('me', 40, 40); put('them', 0.9, 6.5); window.__pin = true; deepNight(); __ss.view.face?.('them', 0); });
+    await g.ev(() => cam({ p0: [0.9, 1.35, 10.2], p1: [0.9, 1.3, 9.2], l0: [0.9, 1.15, 6.5], dur: 6, fov: 40 }));
+    return 6;
+  },
   async night_wide(g) {
     await pre(g, () => { put('me', 0.2, 9); put('them', 0.9, 9); window.__pin = true; deepNight(); });
     await g.ev(() => cam({ p0: [0.6, 2.2, 14], p1: [0.6, 9, 24], l0: [0.6, 1, 9], l1: [0.6, 3, -4], dur: 7, fov: 46 }));
@@ -179,7 +260,16 @@ const SHOTS = {
   },
 };
 
+const DAY = Z('2026-12-22T12:30:00Z');
 const CFG = {
+  how_hide: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
+  how_maker: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
+  how_kiss_dance: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
+  how_chat: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
+  how_imagine: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
+  how_swing: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
+  how_slide: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
+  how_animals: { epoch: DAY, weather: { code: 0, cloud: 10 }, mode: '' },
   lobby: { epoch: LONDON_DUSK, weather: { code: 1, cloud: 15 }, start: 'invite', mode: '' },
   night_alone: { epoch: LONDON_NIGHT, weather: { code: 0, cloud: 5 } },
   rain_empty: { epoch: Z('2026-12-22T16:25:00Z'), weather: RAIN },
@@ -194,6 +284,7 @@ const CFG = {
   rain_together: { epoch: Z('2026-12-22T16:20:00Z'), weather: RAIN },
   lie_stars: { epoch: LONDON_NIGHT, weather: { code: 0, cloud: 5 } },
   postcard: { epoch: Z('2026-12-22T17:30:00Z'), weather: { code: 0, cloud: 5 } },
+  them_park: { epoch: LA_MIDNIGHT, tz: 'America/Los_Angeles', weather: { code: 0, cloud: 5, temp: 12 } },
   night_wide: { epoch: LONDON_NIGHT, weather: { code: 0, cloud: 5 } },
 };
 
