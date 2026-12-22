@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Same Sky</title>
+    <meta name="description" content="A small shared world for two people who live far apart." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="hud">
+      <span class="logo">Same Sky</span>
+      <span id="status" class="status" aria-live="polite"></span>
+      <span id="cards" class="cards" title="Postcards saved">📮 0</span>
+    </header>
+
+    <main id="stage" aria-label="Shared park. Use arrow keys or WASD to move, or tap where you want to go.">
+      <div id="world">
+        <div class="sky"><div class="sun"></div><div class="moon"></div><div id="stars"></div></div>
+        <div class="ground"></div>
+        <div class="lake"></div>
+        <div id="handline" hidden></div>
+      </div>
+    </main>
+
+    <footer class="controls">
+      <div class="emotes" role="group" aria-label="Emotes">
+        <button data-emote="hug">🤗 Hug</button>
+        <button data-emote="hold">🤝 Hold hands</button>
+        <button data-emote="kiss">😘 Kiss</button>
+        <button data-emote="dance">💃 Dance</button>
+        <button data-emote="sky">🌙 Watch the sky</button>
+      </div>
+      <form id="imagine" class="imagine">
+        <label for="wish" class="sr-only">Imagine something for your world</label>
+        <input id="wish" maxlength="120" autocomplete="off" placeholder="Imagine something… a picnic with fairy lights" />
+        <button type="submit">✨ Imagine</button>
+      </form>
+    </footer>
+
+    <section id="start" class="overlay">
+      <div class="card">
+        <h1>Same Sky</h1>
+        <p class="lede">A small world for two people who live far apart. Walk to each other, hug, and build your place together.</p>
+        <button id="try" class="primary">Try it now with an AI partner</button>
+        <button id="invite">Invite your person</button>
+        <form id="join" class="join">
+          <label for="code" class="sr-only">Room code</label>
+          <input id="code" maxlength="6" placeholder="Room code" autocomplete="off" />
+          <button type="submit">Join</button>
+        </form>
+        <p id="start-error" class="error" role="alert"></p>
+        <p class="hint">Judges: click "Try it now".</p>
+      </div>
+    </section>
+
+    <section id="postcard" class="overlay" hidden>
+      <div class="card postcard">
+        <p class="pc-date" id="pc-date"></p>
+        <p id="pc-text" class="pc-text"></p>
+        <p class="pc-sign">Different cities, same sky.</p>
+        <div class="row">
+          <button id="pc-copy">Copy postcard</button>
+          <button id="pc-close" class="primary">Keep exploring</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
