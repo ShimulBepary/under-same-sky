@@ -286,6 +286,9 @@ function emote(kind, from = me, remote = false) {
   games?.event('emote', kind);
   [from, ...(kind === 'hug' ? [from === me ? them : me] : [])].forEach((a) => view?.anim(a.id, kind));
   if (kind === 'hug') {
+    // step in close first, so the arms wrap around your person instead of reaching across the gap
+    const gap = dist(me, them);
+    if (!them.el.hidden && gap > 14) [me.tx, me.ty] = [me.x + (them.x - me.x) * (1 - 12 / gap), me.y + (them.y - me.y) * (1 - 12 / gap)];
     [me, them].forEach((a) => a.el.classList.add('hug'));
     setTimeout(() => [me, them].forEach((a) => a.el.classList.remove('hug')), 1300);
     float('🤗', mid.x, mid.y);
