@@ -18,7 +18,7 @@ const SunCalc = SunCalcNS.default ?? SunCalcNS; // CommonJS package: works with 
 const M = 0.05;
 const toM = (x, y) => [(x - 500) * M, (y - 500) * M];
 const toL = (mx, mz) => [mx / M + 500, mz / M + 500];
-const LOW = matchMedia('(pointer: coarse)').matches || innerWidth < 900;
+const LOW = matchMedia('(pointer: coarse)').matches || innerWidth < 900 || location.search.includes('low'); // ?low forces phone mode for testing
 // Anime look (default): toon shading, ink outlines on people, warm saturated grade, drifting petals. ?look=real keeps the photoreal park.
 const ANIME = new URLSearchParams(location.search).get('look') !== 'real';
 const UP = new THREE.Vector3(0, 1, 0);
@@ -30,9 +30,9 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 // Phones: same chain without AO and MSAA, lower pixel ratio, so it stays smooth.
 const canvas = document.querySelector('#gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1.25 : 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1 : 1.75));
 renderer.toneMapping = THREE.NoToneMapping; // tone mapping happens last, in the effect chain
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !LOW; // phones: a shadow pass redraws the whole scene, too slow there
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
@@ -70,8 +70,8 @@ function adapt() {
   if (gap <= 0 || gap > 0.25) return;
   slowAvg += (gap - slowAvg) * 0.05;
   slowFor = slowAvg > 1 / 45 ? slowFor + gap : 0;
-  if (slowFor < 1.5 || ratio <= 0.75) return;
-  ratio = Math.max(0.75, ratio - 0.25);
+  if (slowFor < 1.5 || ratio <= 0.6) return;
+  ratio = Math.max(0.6, ratio - 0.2);
   if (ao) ao.enabled = false;
   renderer.setPixelRatio(ratio);
   resize();
@@ -362,7 +362,8 @@ function pbr(name, rx, ry, extra = {}) {
     if (color) x.colorSpace = THREE.SRGBColorSpace;
     return x;
   };
-  return new THREE.MeshStandardMaterial({ map: t('diff', true), normalMap: t('nor'), roughnessMap: t('rough'), ...extra });
+  // phones: colour map only; normal and roughness maps are ~5 MB of downloads and extra GPU work the painted look barely shows
+  return new THREE.MeshStandardMaterial({ map: t('diff', true), ...(LOW ? { roughness: 0.9 } : { normalMap: t('nor'), roughnessMap: t('rough') }), ...extra });
 }
 const mat = {
   grass: pbr("aerial_grass_rock", 80, 80, { color: 0xe2dcc4 }),
