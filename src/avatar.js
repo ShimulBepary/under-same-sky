@@ -1,4 +1,4 @@
-// Rigged 3D people for Same Sky: Quaternius Universal Base Characters + Universal Animation Library (CC0).
+// Rigged 3D people for Under Same Sky: Quaternius Universal Base Characters + Universal Animation Library (CC0).
 // The free pack ships bodies in underwear, so clothes are built here as thin skinned shells over the body,
 // picked by which bone moves each vertex (chest -> shirt, thighs -> trousers, feet -> shoes).
 import * as THREE from 'three';

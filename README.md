@@ -96,8 +96,8 @@ Browser (player A)  ◀──── WebRTC: positions, emotes, chat, voice ─�
 You need [Node.js](https://nodejs.org) 20.19 or newer.
 
 ```bash
-git clone https://github.com/ShimulBepary/same-sky.git
-cd same-sky
+git clone https://github.com/ShimulBepary/under-same-sky.git
+cd under-same-sky
 npm install
 npm run dev
 ```
