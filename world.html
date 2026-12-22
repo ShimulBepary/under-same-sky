@@ -22,6 +22,8 @@
       <span id="sky-info" class="sky-info"></span>
       <span id="heart" class="heart" title="Hearts: stay close, hug and be careful"><i></i><b>80</b></span>
       <button id="look-btn" class="look-btn" type="button" aria-label="Change your character">👤 Look</button>
+      <button id="chat-btn" class="look-btn" type="button" aria-label="Chat with your person">💬 <span>Chat</span></button>
+      <button id="call-btn" class="look-btn" type="button" aria-label="Voice call with your person">📞 <span>Call</span></button>
       <span id="cards" class="cards" title="Postcards saved">📮 0</span>
     </header>
 
@@ -96,6 +98,14 @@
       <p>Play a game together</p>
       <button data-game="hide">🙈 Hide and seek</button>
       <button data-game="animals">🐾 Us as animals</button>
+    </section>
+    <section id="chat" class="chat" hidden aria-label="Chat">
+      <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+      <form id="chat-form" class="chat-form">
+        <label for="chat-msg" class="sr-only">Message</label>
+        <input id="chat-msg" maxlength="200" autocomplete="off" placeholder="Say something sweet…" />
+        <button type="submit">Send</button>
+      </form>
     </section>
     <aside id="quest" class="quest" hidden aria-live="polite"></aside>
     <div id="cover" class="cover" hidden><p></p></div>

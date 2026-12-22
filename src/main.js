@@ -390,6 +390,7 @@ function wire(conn) {
     them.el.hidden = true;
     state.holding = false;
     status('Your person left. Share the code again to reconnect.');
+    endCall();
   });
 }
 function onData(m) {
@@ -410,11 +411,14 @@ function onData(m) {
   } else if (m.t === 'postcard' && typeof m.text === 'string') showPostcard(m.text.slice(0, 400));
   else if (m.t === 'look') view?.setLook('them', sanitizeLook(m.look));
   else if (m.t === 'game') games?.onData(m);
+  else if (m.t === 'chat' && typeof m.text === 'string') addChat('them', m.text.slice(0, 200));
+  else if (m.t === 'hangup') endCall('Call ended');
 }
 
 function host() {
   const code = newCode();
-  const peer = new Peer(peerId(code));
+  const peer = (state.peer = new Peer(peerId(code)));
+  peer.on('call', onCall);
   peer.on('open', () => {
     const link = `${location.origin}${location.pathname}?room=${code}`;
     status(`Room ${code} · waiting for your person`);
@@ -435,7 +439,8 @@ function host() {
 function join(code) {
   me.x = 580;
   if (R3) me.y = 620; // beside the picnic table, not inside it
-  const peer = new Peer();
+  const peer = (state.peer = new Peer());
+  peer.on('call', onCall);
   status(`Joining ${code}…`);
   peer.on('open', () => wire(peer.connect(peerId(code), { reliable: true })));
   peer.on('error', (e) => {
@@ -443,6 +448,98 @@ function join(code) {
     toast(e.type === 'peer-unavailable' ? 'No room with that code. Check it and try again.' : `Connection problem (${e.type}).`);
   });
 }
+
+// ---------- chat and voice call (world.html only) ----------
+// shortcut: the AI partner answers chat with canned lines, not the Gemini API; wire a 'chat' api kind if solo chat matters
+const REPLIES = ['Aww 💛', 'Tell me more!', 'I was just thinking about you.', 'Haha, you always make me smile 😄', 'Same here 💛', 'Come stand next to me?', 'I wish you were really here.'];
+function addChat(who, text) {
+  if (!$('#chat')) return;
+  const li = document.createElement('li');
+  li.className = who;
+  li.textContent = text;
+  $('#chat-log').append(li);
+  while ($('#chat-log').children.length > 40) $('#chat-log').firstChild.remove();
+  $('#chat-log').scrollTop = 1e6;
+  say(who === 'me' ? me : them, text, 6000);
+  if (who === 'them' && $('#chat').hidden) $('#chat-btn').classList.add('unread');
+}
+$('#chat-btn')?.addEventListener('click', () => {
+  const c = $('#chat');
+  c.hidden = !c.hidden;
+  if (!c.hidden) $('#chat-btn').classList.remove('unread'), $('#chat-msg').focus();
+});
+$('#chat-form')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('#chat-msg').value.trim().slice(0, 200);
+  if (!text || !state.mode) return;
+  if (state.mode !== 'solo' && !state.conn?.open) return toast('Your person is not here yet');
+  $('#chat-msg').value = '';
+  addChat('me', text);
+  if (state.mode === 'solo') setTimeout(() => addChat('them', pick(REPLIES)), rand(900, 1800));
+  else send({ t: 'chat', text });
+});
+
+const voice = { call: null, incoming: null, mic: null, audio: new Audio() };
+function callBtn(icon, text, cls = '') {
+  const b = $('#call-btn');
+  if (!b) return;
+  b.innerHTML = `${icon} <span>${text}</span>`;
+  b.className = `look-btn ${cls}`;
+}
+function endCall(why) {
+  const had = voice.call || voice.incoming;
+  voice.call?.close();
+  voice.incoming?.close();
+  voice.call = voice.incoming = null;
+  voice.mic?.getTracks().forEach((t) => t.stop());
+  voice.mic = null;
+  voice.audio.srcObject = null;
+  callBtn('📞', 'Call');
+  if (had && why) toast(why);
+}
+async function getMic() {
+  try {
+    return (voice.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }));
+  } catch {
+    toast('Allow the microphone to talk with your person');
+    return null;
+  }
+}
+function wireCall(call) {
+  voice.call = call;
+  call.on('stream', (s) => {
+    voice.audio.srcObject = s;
+    voice.audio.play().catch(() => {});
+    callBtn('🔴', 'Hang up', 'live');
+    toast('Voice on. You can hear each other 💛');
+  });
+  call.on('close', () => voice.call === call && endCall('Call ended'));
+  call.on('error', () => voice.call === call && endCall('Call dropped. Try again.'));
+}
+function onCall(call) {
+  if (voice.call || voice.incoming) return call.close();
+  voice.incoming = call;
+  callBtn('📞', 'Answer', 'ring');
+  say(them, '📞 Calling you…', 6000);
+  toast('Your person is calling. Tap Answer to talk.');
+}
+$('#call-btn')?.addEventListener('click', async () => {
+  if (state.mode === 'solo') return toast('Voice calls work with your person in a live room');
+  if (voice.call) return send({ t: 'hangup' }), endCall('Call ended');
+  if (!state.conn?.open || !state.peer) return toast('Your person is not here yet');
+  const inc = voice.incoming;
+  const mic = await getMic();
+  if (!mic) return;
+  if (inc) {
+    if (voice.incoming !== inc) return endCall(); // they hung up while we waited for the mic
+    voice.incoming = null;
+    inc.answer(mic);
+    wireCall(inc);
+  } else {
+    wireCall(state.peer.call(state.conn.peer, mic));
+    callBtn('📞', 'Calling… tap to cancel', 'live');
+  }
+});
 
 // ---------- start ----------
 function begin(mode) {
