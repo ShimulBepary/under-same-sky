@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "buried-raster",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-22T11:50:48.555Z",
+        "reason": "Demo tour crossfade: inactive screenshots sit at opacity 0 until their step is shown"
+      },
+      {
+        "rule": "overused-font",
+        "value": "fraunces",
+        "createdAt": "2026-12-22T11:51:17.730Z",
+        "reason": "Fraunces is Same Sky's existing brand font, used in the game HUD and creator; the landing must match it"
+      }
+    ]
+  }
+}

@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Same Sky · A small park for two people who live far apart</title>
-    <meta name="description" content="Walk to each other, hug, build what you imagine and watch the stars together. A browser game for people who live far apart." />
+    <meta name="description" content="A 3D park in the browser for two people who live far apart. Meet, chat, call, play as animals and watch the stars together. No sign-up." />
+    <meta property="og:image" content="/shots/chat.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet" />
@@ -14,84 +15,101 @@
     <header class="hero">
       <nav class="nav">
         <a class="brand" href="/">Same Sky</a>
+        <div class="nav-links">
+          <a href="#demo">Demo</a>
+          <a href="#features">Features</a>
+          <a href="#judges">For judges</a>
+        </div>
         <a class="nav-play" href="/world.html?start=solo">Play now</a>
       </nav>
 
-      <div class="hero-copy">
-        <h1>Different cities.<br />Same sky.</h1>
-        <p>Same Sky is a small park for two people who live far apart. Walk to each other, hug, build things you imagine, and end the day under the stars together.</p>
-        <div class="ctas">
-          <a class="btn primary" href="/world.html?start=solo">Play now</a>
-          <a class="btn" href="/world.html?start=invite">Invite your person</a>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1 data-reveal style="--i: 1">Different cities.<br />Same sky.</h1>
+          <p class="lede" data-reveal style="--i: 2">A small 3D park for two people who live far apart. Walk over to each other and talk while you play. When night falls, you watch the same stars.</p>
+          <div class="ctas" data-reveal style="--i: 3">
+            <a class="btn primary" href="/world.html?start=solo">Play now</a>
+            <a class="btn ghost" href="/world.html?start=invite">Invite your person</a>
+          </div>
+          <p class="small" data-reveal style="--i: 4">No sign-up, in the browser on a laptop or phone. Alone? An AI partner plays with you. Made at Larpathon 2026.</p>
         </div>
-        <p class="small">No sign-up. Playing alone? An AI partner keeps you company.</p>
-      </div>
 
-      <div class="horizon" aria-hidden="true">
-        <div class="sun"></div>
-        <div class="hill"></div>
-        <div class="walker left"><i></i><i></i></div>
-        <div class="walker right"><i></i><i></i></div>
-        <span class="heart">💗</span>
+        <figure class="hero-shot" data-reveal style="--i: 2">
+          <div class="frame">
+            <div class="bar"><i></i><i></i><i></i><span>same-sky · live room</span></div>
+            <img src="/shots/chat.jpg" alt="Two players standing in the park, with chat messages above their heads" width="1280" height="529" />
+          </div>
+          <span class="chip c1">💬 Look what I made for us ✨</span>
+          <span class="chip c2">📞 Voice on</span>
+          <span class="chip c3">🌤 Rome · 13° partly cloudy</span>
+        </figure>
       </div>
     </header>
 
     <main>
-      <section class="why">
-        <h2>Calls let you see each other. Same Sky gives you a place to be together.</h2>
-        <p>Couples, families split by work or study, best friends in other countries: video calls keep you talking, but there is nowhere to go together. Open Same Sky during a call and spend ten minutes in the same park.</p>
-      </section>
-
-      <section class="evening" aria-labelledby="evening-title">
-        <h2 id="evening-title">An evening in Same Sky</h2>
-        <ol class="path">
-          <li>
-            <span class="dot">🔗</span>
-            <h3>Send a code</h3>
-            <p>Share a six-letter code. Your person opens the link and appears next to you.</p>
-          </li>
-          <li>
-            <span class="dot">🤗</span>
-            <h3>Meet in the park</h3>
-            <p>Walk to each other. Up close you can hug, hold hands, kiss on the cheek or dance.</p>
-          </li>
-          <li>
-            <span class="dot">✨</span>
-            <h3>Imagine something</h3>
-            <p>Type a wish like "a picnic with fairy lights" and the AI builds it in your park.</p>
-          </li>
-          <li>
-            <span class="dot">🌙</span>
-            <h3>Watch the stars</h3>
-            <p>Night falls and the AI writes a postcard about your day for you both to keep.</p>
-          </li>
-        </ol>
-      </section>
-
-      <section id="play" class="play" aria-labelledby="play-title">
-        <div class="window" aria-hidden="true">
-          <div class="w-sky"><span class="w-moon"></span></div>
-          <div class="w-ground"></div>
-          <span class="w-item" style="left: 14%; top: 52%">🌳</span>
-          <span class="w-item" style="left: 34%; top: 70%">🧺</span>
-          <span class="w-item" style="left: 44%; top: 62%">🏮</span>
-          <span class="w-item" style="left: 80%; top: 50%">🌸</span>
-          <div class="walker sit a"><i></i><i></i></div>
-          <div class="walker sit b"><i></i><i></i></div>
+      <section id="demo" class="tour" aria-labelledby="demo-title">
+        <div class="head" data-reveal>
+          <h2 id="demo-title">One evening in Same Sky</h2>
+          <p class="sub">Five steps, all real screens from the game.</p>
         </div>
-        <div class="play-copy">
-          <h2 id="play-title">Your park is waiting</h2>
-          <p>Try it alone with an AI partner first, or send the code to your person and meet there.</p>
-          <a class="btn primary big" href="/world.html?start=solo">Open the game</a>
-          <a class="link" href="/world.html?start=invite">Or invite your person</a>
-          <a class="link" href="/play.html?start=solo">Slow phone? Play the 2D park</a>
+        <div class="tour-grid">
+          <ol class="steps" role="tablist" aria-label="Demo steps">
+            <li><button role="tab" aria-selected="true" data-shot="maker"><b>1</b><span><strong>Make yourself</strong>Choose him or her, then skin, hair and clothes. Your person sees the look you picked.</span><i class="bar-fill"></i></button></li>
+            <li><button role="tab" aria-selected="false" data-shot="chat"><b>2</b><span><strong>Meet in the park</strong>Share a six-letter code. Your messages show up above your heads.</span><i class="bar-fill"></i></button></li>
+            <li><button role="tab" aria-selected="false" data-shot="live"><b>3</b><span><strong>Call your person</strong>Tap Call, they tap Answer, and you hear each other while you walk.</span><i class="bar-fill"></i></button></li>
+            <li><button role="tab" aria-selected="false" data-shot="animals"><b>4</b><span><strong>Play as animals</strong>Turn into wolves, foxes, swans or otters and do what they do together.</span><i class="bar-fill"></i></button></li>
+            <li><button role="tab" aria-selected="false" data-shot="postcard"><b>5</b><span><strong>Keep the evening</strong>Imagine things into the park, then watch the stars. The AI writes a postcard of your day.</span><i class="bar-fill"></i></button></li>
+          </ol>
+          <div class="frame tour-frame" data-reveal>
+            <div class="bar"><i></i><i></i><i></i><span>same-sky-two.vercel.app</span></div>
+            <div class="shots">
+              <img class="on" data-shot="maker" src="/shots/maker.jpg" alt="Character creator with a 3D man in the park" width="1280" height="529" />
+              <img data-shot="chat" src="/shots/chat.jpg" alt="Two players chatting in the park" width="1280" height="529" loading="lazy" />
+              <img data-shot="live" src="/shots/live.jpg" alt="A live room with chat and a voice call running" width="1280" height="529" loading="lazy" />
+              <img data-shot="animals" src="/shots/animals.jpg" alt="Two players as wolves with a list of wolf tasks" width="1280" height="529" loading="lazy" />
+              <img data-shot="postcard" src="/shots/postcard.jpg" alt="Night in the park with a postcard about the day" width="1280" height="529" loading="lazy" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="features" aria-labelledby="features-title">
+        <div class="head" data-reveal>
+          <h2 id="features-title">Video calls let you see each other. This gives you somewhere to go.</h2>
+        </div>
+        <ul class="cards">
+          <li data-reveal style="--i: 0"><span>🔗</span><h3>Live rooms</h3><p>Two players, one code, no accounts. It runs peer to peer in the browser.</p></li>
+          <li data-reveal style="--i: 1"><span>📞</span><h3>Chat and voice</h3><p>Messages appear as speech bubbles. One tap starts a voice call.</p></li>
+          <li data-reveal style="--i: 2"><span>🤖</span><h3>AI partner</h3><p>Playing alone? An AI partner walks with you, answers and joins the games.</p></li>
+          <li data-reveal style="--i: 3"><span>✨</span><h3>Imagine</h3><p>Type a wish and the AI adds it to your park. At night it writes your postcard.</p></li>
+          <li data-reveal style="--i: 4"><span>🌤</span><h3>Your real sky</h3><p>The sun, moon and weather follow your city's real time and forecast.</p></li>
+          <li data-reveal style="--i: 5"><span>🐾</span><h3>Games for two</h3><p>Hide and seek, and Us as animals, at the Games sign by the path.</p></li>
+        </ul>
+      </section>
+
+      <section id="judges" class="judges" aria-labelledby="judges-title">
+        <div class="judge-card" data-reveal>
+          <div>
+            <h2 id="judges-title">Judges: try it in 60 seconds</h2>
+            <ol>
+              <li><strong>Solo:</strong> press Play now. Walk with the arrow keys or WASD, or the joystick on a phone.</li>
+              <li><strong>Two players:</strong> open a second tab, create a room in one and join with the code in the other. Then chat and press Call.</li>
+              <li><strong>Games:</strong> walk to the Games sign by the path crossing and pick one.</li>
+            </ol>
+          </div>
+          <div class="judge-ctas">
+            <a class="btn primary big" href="/world.html?start=solo">Play now</a>
+            <a class="btn ghost" href="/world.html?start=invite">Create a room</a>
+            <a class="link" href="/play.html?start=solo">Slow device? Try the 2D park</a>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="foot">
-      <span>Built in six hours at Larpathon 2026.</span>
+      <span>Built at Larpathon 2026.</span>
       <a href="https://github.com/ShimulBepary/same-sky">Source on GitHub</a>
     </footer>
+    <script type="module" src="/src/landing.js"></script>
   </body>
 </html>
