@@ -14,7 +14,7 @@ In the park you can hug, hold hands, fish at the pond, run around as foxes, sit 
 
 Play in your browser, no sign-up: https://undersamesky.dev
 
-Every shot in this film is real gameplay, recorded in the game. There are no AI visuals.
+Every shot in the film is real gameplay, recorded in the game. The thumbnail is an illustration.
 
 Chapters:
 0:00 One night a year
@@ -22,7 +22,6 @@ Chapters:
 0:27 Send them a code
 0:36 There you are
 1:04 Your real sky
-1:25 Under Same Sky
 
 Music:
 "Touching Moments Two - Higher" by Kevin MacLeod (incompetech.com)
@@ -36,4 +35,4 @@ Sound effects from Pixabay (Pixabay Content License).
 long distance relationship, long distance game, games for couples, online game for two, browser game, play together online, cozy game, time zones, Tanabata, Under Same Sky
 
 ## Thumbnail
-out/thumbnail-story.jpg (the hug, "There you are.")
+out/thumbnail-story.jpg: an illustration (Z-Image-Turbo, Apache 2.0) of him on a bench at sunrise and her on a swing at night, with the lines "Your morning. Their night."
