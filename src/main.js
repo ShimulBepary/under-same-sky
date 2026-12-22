@@ -393,12 +393,19 @@ $('#cards').textContent = `📮 ${JSON.parse(localStorage.getItem('samesky.postc
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 6 }, () => pick([...CODE_CHARS])).join('');
 const peerId = (c) => `samesky-v1-${c}`;
+// STUN finds a direct route; TURN (from /api/turn) relays when phones sit behind mobile-data or strict NATs
+let ice;
+const iceConfig = () => (ice ??= Promise.race([
+  fetch('/api/turn').then((r) => r.json()).then((j) => j.iceServers || []),
+  new Promise((ok) => setTimeout(() => ok([]), 3000)),
+]).catch(() => []).then((turn) => ({ config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }, ...turn] } })));
 
 function send(m) {
   if (state.conn?.open) state.conn.send(m);
 }
 function wire(conn) {
   state.conn = conn;
+  setTimeout(() => conn.open || status("Couldn't reach your person. Try again, or both join the same Wi-Fi."), 20000);
   conn.on('open', () => {
     if (!state.mode) begin('host'); // host waited in the lobby until now
     them.el.hidden = false;
@@ -438,9 +445,9 @@ function onData(m) {
   else if (m.t === 'hangup') endCall('Call ended');
 }
 
-function host() {
+async function host() {
   const code = newCode();
-  const peer = (state.peer = new Peer(peerId(code)));
+  const peer = (state.peer = new Peer(peerId(code), await iceConfig()));
   peer.on('call', onCall);
   peer.on('open', () => {
     const link = `${location.origin}${location.pathname}?room=${code}`;
@@ -459,12 +466,12 @@ function host() {
     toast(`Connection problem (${e.type}). Try again.`);
   });
 }
-function join(code) {
+async function join(code) {
   me.x = 580;
   if (R3) me.y = 620; // beside the picnic table, not inside it
-  const peer = (state.peer = new Peer());
-  peer.on('call', onCall);
   status(`Joining ${code}…`);
+  const peer = (state.peer = new Peer(await iceConfig()));
+  peer.on('call', onCall);
   peer.on('open', () => wire(peer.connect(peerId(code), { reliable: true })));
   peer.on('error', (e) => {
     status('');

@@ -483,6 +483,11 @@ export function init(c) {
   }
 
   let renderT = 0, mapT = 1, lastM = meM(), lastT = performance.now();
+  // the panel is rebuilt twice a second; don't swap its buttons out mid-tap, or the tap never becomes a click
+  let pressing = false;
+  quest.addEventListener('pointerdown', () => (pressing = true));
+  addEventListener('pointerup', () => (pressing = false));
+  addEventListener('pointercancel', () => (pressing = false));
   return {
     tick(dt) {
       const [mx, mz] = meM();
@@ -508,7 +513,7 @@ export function init(c) {
           moving,
           near: (x, z, r) => near(me, x, z, r) && near(them, x, z, r),
         });
-        if ((renderT += dt) > 0.5) (renderT = 0), render();
+        if ((renderT += dt) > 0.5 && !pressing) (renderT = 0), render();
       }
     },
     event,
