@@ -186,7 +186,7 @@ stage.addEventListener('pointerdown', (e) => {
 });
 
 addEventListener('keydown', (e) => {
-  if (e.target.closest('input')) return;
+  if (e.target.closest?.('input')) return;
   keys[e.key.toLowerCase()] = true;
   if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
   if (e.key === ' ' && state.mode) jump();
@@ -582,7 +582,7 @@ function frame(now) {
     const l = Math.hypot(dx, dy);
     if (l) [dx, dy] = [dx / l, dy / l];
     else if (Math.hypot(joy.x, joy.y) > 0.12) [dx, dy] = [joy.x, joy.y]; // joystick is analog: push further to go faster
-    // sprint: Shift, or the joystick pushed all the way. Running fast can trip you (about 1 in 12 per second).
+    // sprint: Shift, or the joystick pushed all the way
     const sprint = (dx || dy) && (keys.shift || Math.hypot(joy.x, joy.y) > 0.95);
     me.stun = Math.max(0, me.stun - dt);
     if (me.stun > 0 || games?.frozen()) [dx, dy, me.tx] = [0, 0, null];
@@ -593,12 +593,11 @@ function frame(now) {
       if (d < 4) me.tx = null;
       else [dx, dy] = [(tx / d) * Math.min(1, d / 40), (ty / d) * Math.min(1, d / 40)]; // slow down on arrival
     }
-    const top = SPEED * (sprint ? 1.75 : 1) * (games?.speedMul() ?? 1), ease = 1 - Math.exp(-11 * dt);
+    const top = SPEED * (sprint ? 1.75 : 1) * (games?.speedMul() ?? 1), ease = 1 - Math.exp(-15 * dt); // snappy start and stop
     me.vx = (me.vx || 0) + (dx * top - (me.vx || 0)) * ease;
     me.vy = (me.vy || 0) + (dy * top - (me.vy || 0)) * ease;
     if (Math.hypot(me.vx, me.vy) < 1) me.vx = me.vy = 0;
     else if (!tryMove(me, me.vx * dt, me.vy * dt)) [me.vx, me.vy, me.tx] = [0, 0, null]; // walked into a wall
-    if (sprint && me.h <= ground(me) + 0.01 && Math.random() < 0.08 * dt) trip(me, 'you tripped running too fast', 8);
     clampPos(me);
     physics(me, dt);
     if (state.mode === 'solo') games?.bot(dt, moveToward) || botStep(dt);

@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
@@ -233,7 +233,7 @@ const animeSky = (() => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false, transparent: true }));
     const a = rnd(0, 6.28), r = rnd(200, 320);
     s.position.set(Math.cos(a) * r, rnd(40, 130), Math.sin(a) * r);
-    s.scale.set(rnd(100, 170), rnd(48, 75), 1);
+    s.scale.set(rnd(130, 220), rnd(80, 130), 1);
     g.add(s);
     clouds.push(s);
   }
@@ -241,7 +241,7 @@ const animeSky = (() => {
   scene.add(g);
   return { g, top, hor, gain, clouds };
 })();
-const DAY_TOP = new THREE.Color(0x2f86f0), DAY_HOR = new THREE.Color(0xbfe3ff), DUSK_TOP = new THREE.Color(0x6a68c9), DUSK_HOR = new THREE.Color(0xffb08a);
+const DAY_TOP = new THREE.Color(0x1665e0), DAY_HOR = new THREE.Color(0xa9dcff), DUSK_TOP = new THREE.Color(0x6a68c9), DUSK_HOR = new THREE.Color(0xffb08a);
 
 // ---------- precipitation ----------
 let precip = null;
@@ -325,7 +325,7 @@ ${sh.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment
   tint = mix(tint, vec3(0.75, 0.62, 0.48), smoothstep(0.68, 0.85, vn(vWxz * 0.13 + 7.0)) * 0.85);
   diffuseColor.rgb *= tint;`);
 };
-if (ANIME) mat.grass.color.setRGB(0.8, 1.35, 0.62); // anime lawn: fresh green, not dry olive
+if (ANIME) mat.grass.color.setRGB(0.92, 1.45, 0.5); // anime lawn: fresh green, not dry olive
 const lawn = mesh(new THREE.PlaneGeometry(300, 300), mat.grass, 0, 0, 0);
 lawn.rotation.x = -Math.PI / 2;
 lawn.castShadow = false;
@@ -505,15 +505,34 @@ const inkOf = (mesh, amp, push = 0.05) => { // back-face shell = hand-drawn outl
   h.computeBoundingSphere();
   scene.add(h);
 };
+const clump = (r, x, y, z) => { const g = mergeVertices(new THREE.IcosahedronGeometry(r, 1)); g.deleteAttribute('uv'); g.computeVertexNormals(); return g.translate(x, y, z); };
+function paintLeaves(g, y0, y1) { // sunlit gold tops, cool blue-green undersides
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3), lo = new THREE.Color(0.34, 0.5, 0.7), hi = new THREE.Color(1.3, 1.22, 0.62), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) c.copy(lo).lerp(hi, THREE.MathUtils.smoothstep(pos.getY(i) + Math.sin(pos.getX(i) * 3 + pos.getZ(i) * 2) * 0.12 * (y1 - y0) + pos.getX(i) * 0.1, y0, y1)).toArray(col, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+const leafMat = (c, amp) => sway(Object.assign(toonMat(c), { vertexColors: true }), amp);
 function blobTree() {
-  const trunk = new THREE.CylinderGeometry(0.11, 0.2, 1.7, 7).translate(0, 0.85, 0);
-  const crown = mergeGeometries([[0, 2.3, 0, 1.15], [0.7, 1.95, 0.25, 0.78], [-0.65, 2.05, -0.2, 0.82], [0.1, 2.95, 0.1, 0.78], [-0.2, 2.1, 0.7, 0.7]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 2).translate(x, y, z)));
+  const bark = (g) => g.toNonIndexed();
+  const trunk = mergeGeometries([
+    bark(new THREE.CylinderGeometry(0.1, 0.22, 2.2, 7).translate(0, 1.1, 0)),
+    bark(new THREE.CylinderGeometry(0.04, 0.08, 1.1, 5).rotateZ(0.9).translate(0.45, 1.9, 0)),
+    bark(new THREE.CylinderGeometry(0.04, 0.08, 1, 5).rotateX(-0.9).translate(0, 1.95, 0.4)),
+  ]);
+  // canopy: a dozen leaf clumps on a dome, like hand-painted anime trees
+  const clumps = [[0, 3.1, 0, 0.95]];
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4, ring = i < 6 ? 1.05 : 0.6, y = i < 6 ? 2.55 : 3.45;
+    clumps.push([Math.cos(a) * ring, y + Math.sin(i * 1.7) * 0.2, Math.sin(a) * ring, i < 6 ? 0.72 : 0.62]);
+  }
+  const crown = paintLeaves(mergeGeometries(clumps.map(([x, y, z, r]) => clump(r, x, y, z))), 1.9, 4.1);
   return { trunk, crown };
 }
 function instTree(list, cast) {
   const { trunk, crown } = blobTree(), n = list.length;
-  const tm = new THREE.InstancedMesh(trunk, toonMat(0x8a5a3c), n), cm = new THREE.InstancedMesh(crown, sway(toonMat(0xffffff), 0.03), n);
-  const greens = [0x7cc46a, 0x5fae5a, 0x9ad36f, 0x6dbb7d], blossom = [0xffb7cf, 0xffc9dc];
+  const tm = new THREE.InstancedMesh(trunk, toonMat(0x8a5a3c), n), cm = new THREE.InstancedMesh(crown, leafMat(0xffffff, 0.03), n);
+  const greens = [0x6cc84a, 0x58b84c, 0x8ad44f, 0x4fae5a], blossom = [0xffa3c4, 0xffbcd6];
   list.forEach((m, i) => {
     tm.setMatrixAt(i, m);
     cm.setMatrixAt(i, m);
@@ -524,19 +543,19 @@ function instTree(list, cast) {
 }
 async function paintedNature(bushModel) {
   const trees = [...scatter(LOW ? 14 : 22, 12, 29), [-17, 7], [5, -17], [-5, 15], [-22, -14], [22, 10], [-8, 22]];
-  instTree(trees.map(([x, z]) => T(x, z, rnd(0.95, 1.35))), true);
+  instTree(trees.map(([x, z]) => T(x, z, rnd(1.05, 1.45))), true);
   trees.forEach(([x, z]) => addCircle(x, z, 0.45));
   const far = [];
   for (let k = 0; k < (LOW ? 30 : 60); k++) { const a = rnd(0, 6.28), r = rnd(36, 60); far.push(T(Math.cos(a) * r, Math.sin(a) * r, rnd(1.8, 2.8))); }
   instTree(far, false);
   const E = 31.5, hedge = []; // rounded hedge all around the park
   for (let t = -E; t <= E; t += 1.6) hedge.push([t, -E], [t, E], [-E, t], [E, t]);
-  const hg = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), sway(toonMat(0x5fae5a), 0.02), hedge.length);
+  const hg = new THREE.InstancedMesh(paintLeaves(mergeGeometries([clump(0.8, 0, 0.1, 0), clump(0.55, 0.6, 0.35, 0.2), clump(0.55, -0.55, 0.3, -0.2)]), -0.6, 0.9), leafMat(0x62b850, 0.02), hedge.length);
   hedge.forEach(([x, z], i) => hg.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.5, z), new THREE.Quaternion(), V(1.05, rnd(0.8, 1.1), 1.05))));
   hg.receiveShadow = true;
   scene.add(hg);
   inkOf(hg, 0.02, 0.05);
-  const bush = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.55, 2), sway(toonMat(0x6dbb6a), 0.04), LOW ? 14 : 26);
+  const bush = new THREE.InstancedMesh(paintLeaves(mergeGeometries([clump(0.5, 0, 0, 0), clump(0.36, 0.38, 0.1, 0.12), clump(0.34, -0.36, 0.08, -0.1), clump(0.3, 0.05, 0.32, -0.25)]), -0.4, 0.6), leafMat(0x6cc456, 0.04), LOW ? 14 : 26);
   scatter(bush.count, 4, 26).forEach(([x, z], i) => bush.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.3, z), new THREE.Quaternion(), V(rnd(0.9, 1.5), rnd(0.7, 1), rnd(0.9, 1.5)))));
   Object.assign(bush, { castShadow: !LOW, receiveShadow: true });
   scene.add(bush);
@@ -546,6 +565,24 @@ async function paintedNature(bushModel) {
   plants(dand, 60, 0.9, 1.3);
   plants(celan, 60, 0.9, 1.4);
   plants(peri, 40, 0.8, 1.2);
+  const onPath = (x, z) => (Math.abs(x) < 1.7 && z > -5.5 && z < 23) || (Math.abs(x) < 12.6 && z > -5.8 && z < -2.2);
+  const blooms = [], beds = [[-6, 2, 1.6], [6.5, 12, 1.4], [-4, 19, 1.5], [-12, -8, 1.8], [13, -8, 1.6], [16, 4, 1.3], [-14, 4, 1.4], [2.8, -9, 1.5]];
+  const colors = [0xff7fae, 0xffd23f, 0xffffff, 0xc9a2ff, 0xff9a5c, 0xff5f8f];
+  const add = (x, z, k) => !onPath(x, z) && free(x, z) && blooms.push([x, z, colors[k % colors.length]]);
+  for (const [bx, bz, r] of beds) for (let i = 0; i < (LOW ? 80 : 200); i++) { const a = rnd(0, 6.28), d = Math.sqrt(Math.random()) * r; add(bx + Math.cos(a) * d, bz + Math.sin(a) * d, (bx * 7 + i) | 0); }
+  for (let z = -4; z < 22; z += LOW ? 0.7 : 0.35) for (const side of [-1, 1]) add(side * rnd(1.8, 2.4), z, (z * 5) | 0); // path borders
+  for (let i = 0; i < (LOW ? 90 : 220); i++) { const a = rnd(0, 6.28), r = rnd(3, 28); add(Math.cos(a) * r, Math.sin(a) * r, i); } // wildflowers
+  const fl = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.075, 0), Object.assign(toonMat(0xffffff), { emissive: new THREE.Color(0x222222) }), blooms.length);
+  blooms.forEach(([x, z, c], i) => {
+    fl.setMatrixAt(i, T(x, z, rnd(0.8, 1.4)).multiply(new THREE.Matrix4().makeTranslation(0, rnd(0.12, 0.3), 0)));
+    fl.setColorAt(i, new THREE.Color(c));
+  });
+  scene.add(fl);
+  const leaf = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.14, 0), toonMat(0x3f9a45), Math.ceil(blooms.length / 3)); // dark leaves under the blooms
+  for (let i = 0; i < leaf.count; i++) { const [x, z] = blooms[i * 3]; leaf.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.08, z), new THREE.Quaternion(), V(1.3, 0.6, 1.3))); }
+  scene.add(leaf);
+  // warm beige paving, like anime park paths
+  for (const m of [mat.path, mat.pathX]) m.color.setRGB(1.25, 1.08, 0.88);
   bushSrc = bushModel;
 }
 const ready = (async () => {
@@ -962,12 +999,12 @@ export function update(me, them, showThem, dt) {
   }
   const mp = P.me.g.position;
   adapt();
-  focus.lerp(mp, 1 - Math.exp(-7 * dt));
+  focus.lerp(mp, 1 - Math.exp(-12 * dt));
   const inside = inHouse(mp.x, mp.z);
   const wide = vw > vh * 1.1, side = close && wide ? 0.55 : 0;
   if (close) camGoal.set(focus.x + side, focus.y + 1.35, focus.z + (wide ? 2.6 : 3.4));
   else camGoal.set(focus.x, focus.y + (inside ? 4.5 : 4.4), focus.z + (inside ? 4.2 : 7));
-  camera.position.lerp(camGoal, 1 - Math.exp(-4.5 * dt));
+  camera.position.lerp(camGoal, 1 - Math.exp(-7 * dt)); // keep the character centred, no rubber-band lag
   camera.lookAt(focus.x + side, focus.y + (close ? (wide ? 1.0 : 0.62) : 1.1), focus.z);
   house.roof.visible = !inside;
   frontFade += ((inside ? 0.18 : 1) - frontFade) * Math.min(1, dt * 6);
