@@ -2,7 +2,7 @@
 
 A small 3D park in the browser for two people who live far apart. You walk over to each other and spend the evening together. When night falls, you watch the same stars.
 
-**Play it:** [same-sky-two.vercel.app](https://same-sky-two.vercel.app) · no sign-up, works on a laptop or a phone held sideways.
+**Play it:** [undersamesky.dev](https://undersamesky.dev) · no sign-up, works on a laptop or a phone held sideways.
 
 Built at [Larpathon 2026](#built-at-larpathon-2026) on 22 December 2026.
 
@@ -24,7 +24,7 @@ If your person isn't online, an AI partner keeps you company, so anyone can try 
 
 ## Try it in 60 seconds
 
-1. **Alone:** open [the game](https://same-sky-two.vercel.app/world.html?start=solo). Move with the arrow keys or WASD, or with the joystick on a phone. Drag (or press Q and E) to turn the camera.
+1. **Alone:** open [the game](https://undersamesky.dev/world.html?start=solo). Move with the arrow keys or WASD, or with the joystick on a phone. Drag (or press Q and E) to turn the camera.
 2. **Together:** one of you presses *Create a room* and sends the code. The other enters it on the home screen. When you connect, a 3D Earth shows where each of you is joining from.
 3. **Talk:** press 💬 *Chat* to send messages, which also appear above your heads. Press 📞 *Call* for a voice call; your person taps *Answer*.
 4. **Play:** walk to the *Games* sign by the path crossing and pick a game.
