@@ -403,7 +403,7 @@ const swings = [];
     scene.add(pivot);
     for (const dx of [-0.28, 0.28]) mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.05, 6), mat.metal, dx, -1.02, 0, pivot);
     mesh(new THREE.BoxGeometry(0.7, 0.05, 0.28), mat.wood, 0, -2.05, 0, pivot);
-    swings.push({ pivot, phase: Math.random() * 6 });
+    swings.push({ pivot, phase: Math.random() * 6, amp: 0, ph: 0 });
   }
   // slide: platform you can jump onto, metal chute down to the grass
   const sx = 11, sz = -14.5, h = 1.6;
@@ -862,6 +862,14 @@ export function addBench(x, z, rot) {
 export function addBush(x, z) {
   ready.then(() => place(bushSrc, x, z, rnd(0, 6), 1.4));
 }
+export function swingSeat(who, i) {
+  P[who].ride = i;
+}
+export function swingPush(i) {
+  const s = swings[i];
+  if (s.amp < 0.03) s.ph = 0; // a first push starts it moving forward
+  s.amp = Math.min(0.85, s.amp + 0.2);
+}
 export function anim(who, kind) {
   Object.assign(P[who], { anim: kind, t: 0 });
 }
@@ -982,15 +990,21 @@ export function update(me, them, showThem, dt) {
     }
     p.g.rotation.y += d * (1 - Math.exp(-10 * dt));
     p.g.position.set(x, a.h || 0, z);
+    if (p.ride != null) { // on a swing: hang from the pivot, tilt with the chains, sit
+      const pv = swings[p.ride].pivot, ang = pv.rotation.x;
+      p.g.position.set(pv.position.x, pv.position.y - 2.05 * Math.cos(ang) - 0.42, pv.position.z - 2.05 * Math.sin(ang));
+      p.g.rotation.set(ang, 0, 0);
+      p.anim = 'sit';
+    } else p.g.rotation.x = 0;
     [p.px, p.pz] = [x, z];
     // body animation: mocap clips in avatar.js; kiss lean and falling over stay simple body tilts
     p.t += dt;
     let rx = 0;
     if (p.anim === 'kiss' && p.t < 0.9) rx = 0.18 * Math.sin((p.t / 0.9) * Math.PI);
     else if (p.anim === 'fall' && p.t < 1.4) rx = Math.PI / 2 * Math.min(1, Math.sin(Math.min(1, p.t / 1.4) * Math.PI) * 1.6);
-    else if (!((p.anim === 'hug' && p.t < 1.3) || (p.anim === 'dance' && p.t < 3) || (p.anim === 'sit' && !moving))) p.anim = null;
+    else if (!((p.anim === 'hug' && p.t < 1.3) || (p.anim === 'dance' && p.t < 3) || (p.anim === 'sit' && !moving) || (p.anim === 'slide' && p.t < 2.5))) p.anim = null;
     p.body.rotation.set(rx, 0, 0);
-    const act = p.anim === 'sit' ? 'sit' : close && key === 'me' ? 'talk' : p.anim;
+    const act = p.anim === 'sit' || p.anim === 'slide' ? 'sit' : close && key === 'me' ? 'talk' : p.anim;
     p.body.position.y = 0;
     if (!p.beast) p.av.update(dt, p.spd, Math.abs(a.vh || 0) > 0.5, act);
     const b = p.beast; // animal limbs: legs swing, wings flap, caterpillar ripples
@@ -1019,7 +1033,12 @@ export function update(me, them, showThem, dt) {
   frontFade += ((inside ? 0.18 : 1) - frontFade) * Math.min(1, dt * 6);
   mat.brickFront.opacity = frontFade;
   mat.brickFront.depthWrite = frontFade > 0.9;
-  swings.forEach((s) => (s.pivot.rotation.x = Math.sin(time * 1.7 + s.phase) * 0.18));
+  // swings are pendulums (2 m chains: about 2.2 rad/s); pushes add swing, air slowly takes it away; empty ones drift in the wind
+  swings.forEach((s) => {
+    s.ph += dt * 2.19;
+    s.amp *= Math.exp(-0.12 * dt);
+    s.pivot.rotation.x = s.amp > 0.03 ? s.amp * Math.sin(s.ph) : Math.sin(time * 1.7 + s.phase) * 0.05;
+  });
   for (const it of items) {
     it.t += dt;
     const k = Math.min(1, it.t / 0.5), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; // ease-out-back pop
