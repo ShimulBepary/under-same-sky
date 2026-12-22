@@ -99,6 +99,11 @@ export function init(c) {
   const { me, them, state, heart, toast, say, send, status, log, dist, view, float } = c;
   const g = { mode: null, t: 0 };
   const panel = $('#games'), quest = $('#quest'), cover = $('#cover');
+  // the panel is rebuilt while games run; don't swap its buttons out mid-tap, or the tap never becomes a click
+  let pressing = false;
+  quest.addEventListener('pointerdown', () => (pressing = true));
+  addEventListener('pointerup', () => (pressing = false));
+  addEventListener('pointercancel', () => (pressing = false));
   const meM = () => [(me.x - 500) * M, (me.y - 500) * M];
   const near = (a, x, z, r) => Math.hypot((a.x - 500) * M - x, (a.y - 500) * M - z) < r;
 
@@ -342,7 +347,8 @@ export function init(c) {
       if (!g.iSeek && state.mode === 'solo' && found) return hideOver(true);
       if (g.t <= 0) return hideOver(false);
     }
-    render();
+    const shown = g.phase + Math.ceil(g.t);
+    if (shown !== g.shown) (g.shown = shown), render(); // only when the countdown number changes
   }
   function hideOver(found, remote = false) {
     if (!remote) send({ t: 'game', game: 'hide-over', found });
@@ -421,6 +427,7 @@ export function init(c) {
   // ---------- panel text ----------
   function render() {
     quest.hidden = !g.mode;
+    if (pressing && g.mode) return; // mid-tap: keep the button under the finger; the next tick catches up
     if (g.mode === 'hide') {
       quest.innerHTML = '';
       const h = document.createElement('h3');
@@ -483,11 +490,6 @@ export function init(c) {
   }
 
   let renderT = 0, mapT = 1, lastM = meM(), lastT = performance.now();
-  // the panel is rebuilt twice a second; don't swap its buttons out mid-tap, or the tap never becomes a click
-  let pressing = false;
-  quest.addEventListener('pointerdown', () => (pressing = true));
-  addEventListener('pointerup', () => (pressing = false));
-  addEventListener('pointercancel', () => (pressing = false));
   return {
     tick(dt) {
       const [mx, mz] = meM();
@@ -513,7 +515,7 @@ export function init(c) {
           moving,
           near: (x, z, r) => near(me, x, z, r) && near(them, x, z, r),
         });
-        if ((renderT += dt) > 0.5 && !pressing) (renderT = 0), render();
+        if ((renderT += dt) > 0.5) (renderT = 0), render();
       }
     },
     event,
