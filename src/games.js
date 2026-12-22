@@ -10,6 +10,9 @@ export const SIGN = { x: -3.5, z: -1.2 }; // the games signpost, by the path cro
 export const POND = { x: -13, z: 13, r: 4.5 };
 export const FISH = { x: -7.6, z: 13 }; // fishing spot on the pond's east bank
 export const SUNSET = { x: -21.5, z: 2 }; // bench on the west edge, facing where the sun goes down
+export const SWING = { x: 11, z: -9 }; // swing set (seats at x 10 and 12)
+export const SLIDE = { x: 11, z: -14.5, top: 1.66 }; // slide platform; the chute runs toward +z
+const SEAT = 10;
 const FISHES = [['🐟', 'a carp', 3], ['🐠', 'a goldfish', 4], ['🐡', 'a pufferfish', 6], ['🦐', 'a tiny shrimp', 2], ['👢', 'an old boot', 1]];
 const rnd = (a, b) => a + Math.random() * (b - a);
 const Lm = (m) => 500 + m / M; // metres -> logical units
@@ -104,6 +107,12 @@ export function init(c) {
   view.addBench?.(SUNSET.x, SUNSET.z, -Math.PI / 2);
   const spot = $('#spot'), spotP = spot.querySelector('p'), spotB = spot.querySelector('button');
   let spotKind = null;
+  const SPOTS = [ // [game, where, how close, what you see, button]
+    ['fish', FISH, 2.6, 'The pond is full of fish', '🎣 Fish together'],
+    ['sunset', SUNSET, 2.8, 'A bench facing the sunset', '🌅 Sit and watch the sunset'],
+    ['slide', { x: SLIDE.x, z: SLIDE.z + 3.6 }, 1.3, 'A slide, a little small for grown-ups', '🛝 Go down the slide'], // at the foot of the chute
+    ['swing', SWING, 2.8, 'The old swing set', '🌤️ Sit on the swing, get pushed'],
+  ];
   spotB.addEventListener('click', () => {
     if (them.el.hidden) return toast('Your person is not here yet');
     start({ game: spotKind }, true);
@@ -167,6 +176,8 @@ export function init(c) {
     if (setup.game === 'hide') hideStart(setup.seeker === 'me');
     else if (setup.game === 'fish') fishStart();
     else if (setup.game === 'sunset') sunsetStart(local ? -0.45 : 0.45); // the other person takes the other seat
+    else if (setup.game === 'swing') swingStart(local ? 'ride' : 'push'); // whoever sits, the other one pushes
+    else if (setup.game === 'slide') slideStart();
     else becomeAnimal(setup.animal);
   }
 
@@ -215,6 +226,54 @@ export function init(c) {
     }
   }
 
+  // ---------- swing: one sits, the other pushes ----------
+  function swingStart(role) {
+    Object.assign(g, { mode: 'swing', role, next: 2.5, pushes: 0 });
+    if (role === 'ride') {
+      view.swingSeat('me', 0);
+      if (state.mode === 'solo') [them.tx, them.ty] = [Lm(SEAT), Lm(SWING.z - 1.3)];
+    } else {
+      view.swingSeat('them', 0);
+      [me.tx, me.ty] = [Lm(SEAT), Lm(SWING.z - 1.3)];
+    }
+    log('went on the swings');
+    render();
+  }
+  function push(who) {
+    view.swingPush(0);
+    view.anim(who, 'hug'); // both arms forward
+    if (g.pushes++ < 12) heart(1.5);
+  }
+  function swingTick(real) {
+    if (g.role === 'ride') {
+      Object.assign(me, { x: Lm(SEAT), y: Lm(SWING.z), vx: 0, vy: 0, tx: null, h: 0, vh: 0 });
+      if (state.mode === 'solo' && them.tx == null && (g.next -= real) < 0) {
+        push('them');
+        g.next = rnd(1.6, 2.4);
+        if (Math.random() < 0.3) say(them, pick(['Higher? 😄', 'Hold on tight!', 'Wheee!', 'You look so happy up there']), 1800);
+      }
+    }
+  }
+  // ---------- slide: climb up, slide down (the AI partner goes right after you) ----------
+  function slideStart() {
+    Object.assign(g, { mode: 'slide', sl: [{ a: me, who: 'me', t: 0 }, ...(state.mode === 'solo' ? [{ a: them, who: 'them', t: -1.3 }] : [])] });
+    log('went down the slide');
+    render();
+  }
+  function slideTick(real) {
+    let done = true;
+    for (const s of g.sl) {
+      if ((s.t += real) < 0) { done = false; continue; } // waiting for their turn
+      const k = Math.min(1, Math.max(0, (s.t - 0.5) / 1.1)), e = k * k; // half a second at the top, then speeding up
+      const h = SLIDE.top * (1 - e);
+      Object.assign(s.a, { x: Lm(SLIDE.x), y: Lm(SLIDE.z + 0.3 + e * 3.7), h, vh: 0, peak: h, vx: 0, vy: 0, tx: null });
+      if (!s.on) (s.on = true), view.anim(s.who, 'slide');
+      if (k < 1) done = false;
+      else if (!s.off && (s.off = true) && s.who === 'me') heart(3, 'went down the slide');
+    }
+    if (done) end();
+  }
+
   // ---------- sunset bench: sit together ----------
   function sunsetStart(seat) {
     Object.assign(g, { mode: 'sunset', sat: false, t: 0, seat });
@@ -246,6 +305,8 @@ export function init(c) {
     view.setAnimal('them', null);
     view.setPondOpen?.(false);
     view.setSunset?.(false);
+    view.swingSeat?.('me', null);
+    view.swingSeat?.('them', null);
     me.el.querySelector('.label').textContent = 'You';
     if (say) status(state.mode === 'solo' ? 'Playing with an AI partner' : 'Together 💛');
   }
@@ -385,6 +446,20 @@ export function init(c) {
       const p = document.createElement('p');
       p.textContent = 'Sitting together, looking west where the sun goes down. Walk away to stand up.';
       quest.append(h, p, endBtn());
+    } else if (g.mode === 'swing' || g.mode === 'slide') {
+      quest.innerHTML = '';
+      const h = document.createElement('h3'), p = document.createElement('p');
+      if (g.mode === 'slide') [h.textContent, p.textContent] = ['🛝 Wheee!', 'Down the slide you go.'];
+      else if (g.role === 'ride') [h.textContent, p.textContent] = ['🌤️ On the swing', state.mode === 'solo' ? 'Your partner is pushing you. Stop to get off.' : 'Wait for your person to push you. Stop to get off.'];
+      else [h.textContent, p.textContent] = ['🫸 Push your person', 'Stand behind the swing and push. More pushes, higher swing.'];
+      quest.append(h, p);
+      if (g.mode === 'swing' && g.role === 'push') {
+        const b = document.createElement('button');
+        b.textContent = '🫸 Push!';
+        b.onclick = () => (push('me'), send({ t: 'game', game: 'swing-push' }));
+        quest.append(b);
+      }
+      quest.append(endBtn());
     } else if (g.mode === 'animals') {
       const a = ANIMALS[g.animal];
       quest.innerHTML = '';
@@ -412,13 +487,9 @@ export function init(c) {
     tick(dt) {
       const [mx, mz] = meM();
       panel.hidden = !!g.mode || Math.hypot(mx - SIGN.x, mz - SIGN.z) > 2.6;
-      const atFish = Math.hypot(mx - FISH.x, mz - FISH.z) < 2.6, atSun = Math.hypot(mx - SUNSET.x, mz - SUNSET.z) < 2.8;
-      spot.hidden = !!g.mode || !(atFish || atSun);
-      if (!spot.hidden && spotKind !== (atFish ? 'fish' : 'sunset')) {
-        spotKind = atFish ? 'fish' : 'sunset';
-        spotP.textContent = atFish ? 'The pond is full of fish' : 'A bench facing the sunset';
-        spotB.textContent = atFish ? '🎣 Fish together' : '🌅 Sit and watch the sunset';
-      }
+      const at = SPOTS.find(([, p, r]) => Math.hypot(mx - p.x, mz - p.z) < r);
+      spot.hidden = !!g.mode || !at;
+      if (at && spotKind !== at[0]) [spotKind, spotP.textContent, spotB.textContent] = [at[0], at[3], at[4]];
       map.hidden = g.mode === 'hide'; // no map in hide and seek: no peeking
       if (!map.hidden && (mapT += dt) > 0.1) (mapT = 0), drawMap();
       const moving = Math.hypot(mx - lastM[0], mz - lastM[1]) > 0.001;
@@ -428,6 +499,8 @@ export function init(c) {
       if (g.mode === 'hide') hideTick(real);
       else if (g.mode === 'fish') fishTick(real);
       else if (g.mode === 'sunset') sunsetTick(real);
+      else if (g.mode === 'swing') swingTick(real);
+      else if (g.mode === 'slide') slideTick(real);
       else if (g.mode === 'animals') {
         animalTick(dt, {
           close: dist(me, them) < 50,
@@ -439,14 +512,14 @@ export function init(c) {
       }
     },
     event,
-    frozen: () => g.mode === 'hide' && g.iSeek && g.phase === 'hide',
+    frozen: () => (g.mode === 'hide' && g.iSeek && g.phase === 'hide') || (g.mode === 'swing' && g.role === 'ride') || g.mode === 'slide',
     speedMul: () => (g.animal ? ANIMALS[g.animal].speed : 1),
     jumpMul: () => (g.animal ? ANIMALS[g.animal].jump : 1),
     gravityMul: () => (g.animal ? ANIMALS[g.animal].gravity ?? 1 : 1),
     // returns true when the game drives the AI partner this frame
     bot(dt, moveToward) {
       if (g.mode === 'hide') return g.iSeek ? true : aiSeek(dt, moveToward);
-      if (g.mode === 'fish' || g.mode === 'sunset') return moveToward(them, dt), true;
+      if (g.mode === 'fish' || g.mode === 'sunset' || g.mode === 'swing' || g.mode === 'slide') return moveToward(them, dt), true;
       if (g.mode === 'animals') {
         // the AI animal sticks close to you so "together" tasks work
         [them.tx, them.ty] = [me.x + 35, me.y + 10];
@@ -460,7 +533,8 @@ export function init(c) {
       if (m.game === 'hide') start({ game: 'hide', seeker: m.seeker === 'you' ? 'me' : 'them' }, false);
       else if (m.game === 'animals' && ANIMALS[m.animal]) start({ game: 'animals', animal: m.animal }, false);
       else if (m.game === 'hide-over' && g.mode === 'hide') hideOver(!!m.found, true);
-      else if (m.game === 'fish' || m.game === 'sunset') start({ game: m.game }, false);
+      else if (m.game === 'fish' || m.game === 'sunset' || m.game === 'swing') start({ game: m.game }, false);
+      else if (m.game === 'swing-push' && g.mode === 'swing') push('them');
       else if (m.game === 'fish-catch' && g.mode === 'fish') toast(`Your person caught ${String(m.name).slice(0, 30)} ${String(m.fish).slice(0, 4)}`);
       else if (m.game === 'stop') end();
     },
