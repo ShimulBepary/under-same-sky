@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Under Same Sky</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2150"/>
+      <stop offset=".62" stop-color="#5a3f7e"/>
+      <stop offset="1" stop-color="#b9658c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#fff3d6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="world" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd9e2"/>
+      <stop offset=".35" stop-color="#f6b8c9"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="120"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <!-- one moon both of them look up at -->
+    <circle cx="256" cy="158" r="150" fill="url(#glow)"/>
+    <circle cx="256" cy="158" r="64" fill="#fff3d6"/>
+    <circle cx="232" cy="142" r="11" fill="#f3e2bd"/>
+    <circle cx="276" cy="178" r="7" fill="#f3e2bd"/>
+    <!-- stars: four-point, slightly pinched -->
+    <path d="M110 118 q4 16 16 20 q-12 4 -16 20 q-4 -16 -16 -20 q12 -4 16 -20z" fill="#fff3d6"/>
+    <path d="M404 96 q3 11 11 14 q-8 3 -11 14 q-3 -11 -11 -14 q8 -3 11 -14z" fill="#fff3d6" opacity=".85"/>
+    <circle cx="170" cy="62" r="4" fill="#fff3d6" opacity=".7"/>
+    <circle cx="372" cy="196" r="4.5" fill="#fff3d6" opacity=".75"/>
+    <circle cx="70" cy="228" r="3.5" fill="#fff3d6" opacity=".6"/>
+    <!-- the small round world they share -->
+    <circle cx="256" cy="660" r="320" fill="url(#world)"/>
+    <circle cx="256" cy="660" r="320" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6"/>
+    <path d="M196 382 q4 -12 8 0 M310 384 q4 -12 8 0" stroke="#e98aa6" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <!-- left friend (rose), waving across the world -->
+    <g transform="rotate(-23 256 660) translate(256 342)">
+      <path d="M34 -50 L56 -86" stroke="#ff7a9c" stroke-width="17" stroke-linecap="round"/>
+      <path d="M-40 -8 C-40 -78 -30 -112 0 -112 C30 -112 40 -78 40 -8 Q40 4 28 4 L-28 4 Q-40 4 -40 -8Z" fill="#ff7a9c"/>
+      <path d="M-22 -100 l-16 -10 l2 18 z M-22 -100 l-6 -17 l16 6 z" fill="#ffd36e"/>
+      <circle cx="-22" cy="-100" r="5" fill="#f5b942"/>
+      <ellipse cx="-14" cy="-70" rx="6.5" ry="8.5" fill="#2b2140"/>
+      <ellipse cx="14" cy="-70" rx="6.5" ry="8.5" fill="#2b2140"/>
+      <circle cx="-12" cy="-73" r="2.4" fill="#fff"/>
+      <circle cx="16" cy="-73" r="2.4" fill="#fff"/>
+      <ellipse cx="-25" cy="-50" rx="8" ry="4.5" fill="#ffc2d1"/>
+      <ellipse cx="25" cy="-50" rx="8" ry="4.5" fill="#ffc2d1"/>
+      <path d="M-7 -52 q7 7 14 0" fill="none" stroke="#2b2140" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <!-- right friend (sky blue) -->
+    <g transform="rotate(23 256 660) translate(256 342)">
+      <path d="M-34 -50 L-56 -86" stroke="#7fb9f5" stroke-width="17" stroke-linecap="round"/>
+      <path d="M-40 -8 C-40 -78 -30 -112 0 -112 C30 -112 40 -78 40 -8 Q40 4 28 4 L-28 4 Q-40 4 -40 -8Z" fill="#7fb9f5"/>
+      <path d="M-2 -110 q-4 -20 10 -24 q-8 8 -2 22" fill="#7fb9f5"/>
+      <ellipse cx="-14" cy="-70" rx="6.5" ry="8.5" fill="#2b2140"/>
+      <ellipse cx="14" cy="-70" rx="6.5" ry="8.5" fill="#2b2140"/>
+      <circle cx="-12" cy="-73" r="2.4" fill="#fff"/>
+      <circle cx="16" cy="-73" r="2.4" fill="#fff"/>
+      <ellipse cx="-25" cy="-50" rx="8" ry="4.5" fill="#d6e9fc"/>
+      <ellipse cx="25" cy="-50" rx="8" ry="4.5" fill="#d6e9fc"/>
+      <path d="M-7 -52 q7 7 14 0" fill="none" stroke="#2b2140" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

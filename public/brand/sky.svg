@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#86bcf5"/>
+      <stop offset=".42" stop-color="#bfd6f7"/>
+      <stop offset=".74" stop-color="#ffd3de"/>
+      <stop offset="1" stop-color="#ffb8ad"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity=".9"/>
+      <stop offset=".35" stop-color="#fff3d6" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#fff3d6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc3d1"/>
+      <stop offset="1" stop-color="#f7a9bd"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe0e7"/>
+      <stop offset=".5" stop-color="#ffc9d6"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <!-- the same moon from the logo, faint in the evening sky -->
+  <circle cx="1210" cy="400" r="380" fill="url(#glow)"/>
+  <circle cx="1210" cy="400" r="54" fill="#fff8e6" opacity=".9"/>
+  <!-- first stars of the evening -->
+  <g fill="#fff" transform="translate(0 170)">
+    <path d="M300 120 q4 15 15 19 q-11 4 -15 19 q-4 -15 -15 -19 q11 -4 15 -19z" opacity=".8"/>
+    <path d="M760 70 q3 10 10 13 q-7 3 -10 13 q-3 -10 -10 -13 q7 -3 10 -13z" opacity=".7"/>
+    <path d="M1480 150 q3 11 11 14 q-8 3 -11 14 q-3 -11 -11 -14 q8 -3 11 -14z" opacity=".75"/>
+    <circle cx="140" cy="230" r="3" opacity=".6"/>
+    <circle cx="540" cy="200" r="2.5" opacity=".55"/>
+    <circle cx="980" cy="130" r="3" opacity=".6"/>
+    <circle cx="1020" cy="330" r="2.5" opacity=".5"/>
+    <circle cx="1390" cy="420" r="2.5" opacity=".5"/>
+    <circle cx="640" cy="40" r="2" opacity=".5"/>
+  </g>
+  <!-- soft clouds -->
+  <g fill="#fff" filter="url(#soft)">
+    <g opacity=".55"><ellipse cx="220" cy="430" rx="150" ry="34"/><ellipse cx="200" cy="405" rx="70" ry="38"/><ellipse cx="270" cy="410" rx="56" ry="30"/></g>
+    <g opacity=".45"><ellipse cx="1350" cy="560" rx="170" ry="32"/><ellipse cx="1320" cy="536" rx="72" ry="36"/><ellipse cx="1400" cy="542" rx="50" ry="26"/></g>
+    <g opacity=".35"><ellipse cx="820" cy="300" rx="110" ry="22"/><ellipse cx="800" cy="284" rx="46" ry="24"/></g>
+  </g>
+  <!-- two far hills: two places -->
+  <path d="M-40 900 Q260 720 620 880 L620 1000 L-40 1000Z" fill="url(#far)" opacity=".8"/>
+  <path d="M980 880 Q1340 720 1640 900 L1640 1000 L980 1000Z" fill="url(#far)" opacity=".8"/>
+  <!-- the one world they share -->
+  <ellipse cx="800" cy="1500" rx="1500" ry="600" fill="url(#near)"/>
+  <ellipse cx="800" cy="1500" rx="1500" ry="600" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="5"/>
+</svg>
