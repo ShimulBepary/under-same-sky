@@ -45,8 +45,8 @@ if (ao) {
   ao.setQualityMode('Medium');
   composer.addPass(ao);
 }
-const bloom = new BloomEffect({ luminanceThreshold: ANIME ? 0.85 : 1, luminanceSmoothing: 0.25, intensity: ANIME ? 0.9 : 0.7, mipmapBlur: true, radius: 0.7 });
-composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new HueSaturationEffect({ saturation: ANIME ? 0.22 : -0.14 }), new BrightnessContrastEffect({ brightness: ANIME ? 0.06 : 0, contrast: ANIME ? 0.08 : 0.12 }), new VignetteEffect({ offset: 0.32, darkness: ANIME ? 0.3 : 0.45 })));
+const bloom = new BloomEffect({ luminanceThreshold: ANIME ? 0.62 : 1, luminanceSmoothing: 0.3, intensity: ANIME ? 1.25 : 0.7, mipmapBlur: true, radius: 0.7 });
+composer.addPass(new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new HueSaturationEffect({ saturation: ANIME ? 0.3 : -0.14 }), new BrightnessContrastEffect({ brightness: ANIME ? 0.06 : 0, contrast: ANIME ? 0.08 : 0.12 }), new VignetteEffect({ offset: 0.32, darkness: ANIME ? 0.3 : 0.45 })));
 let vw = 1, vh = 1;
 const RES = { value: new THREE.Vector2(1, 1) };
 function resize() {
@@ -176,6 +176,17 @@ function updateSky(dt, focus) {
     animeSky.hor.copy(DUSK_HOR).lerp(DAY_HOR, day);
     animeSky.gain.value = 1.15 / Math.max(0.3, renderer.toneMappingExposure); // stays bright after the film exposure
     animeSky.clouds.forEach((s) => s.material.color.setRGB(1, 0.82 + 0.18 * day, 0.75 + 0.25 * day));
+    sunsetU.value += ((sunsetOn ? 1 : 0) - sunsetU.value) * Math.min(1, dt * 1.5);
+    const k = sunsetU.value; // sitting at the sunset bench: golden-hour sky over the sea
+    if (k > 0.01) {
+      animeSky.top.lerp(new THREE.Color(0x5a4aa8), k);
+      animeSky.hor.lerp(new THREE.Color(0xffa15a), k);
+      animeSky.clouds.forEach((s) => s.material.color.lerp(new THREE.Color(1, 0.62, 0.55), k));
+    }
+    sunDisk.visible = k > 0.01;
+    sunDisk.position.set(camera.position.x - 330, 14, camera.position.z);
+    sunDisk.lookAt(camera.position);
+    sunDisk.material.color.setRGB(1, 0.82, 0.48).multiplyScalar(1 + 2 * k);
     sun.color.setRGB(1, 0.93, 0.8); // warm sunlight that wraps the characters
     hemi.groundColor.setHex(0x6c5a8a); // shadows lean violet, not black
   }
@@ -197,7 +208,8 @@ function updateSky(dt, focus) {
   renderer.toneMappingExposure = night ? 1.1 : 0.42 + 0.25 * (1 - day);
   const fogC = night ? new THREE.Color(0x0b1026) : new THREE.Color(0xd7c4b8).lerp(new THREE.Color(0xc4d3e2), day).multiplyScalar(0.6 + 0.4 * dim);
   scene.fog.color.copy(fogC);
-  if (PAINTED && !night) scene.fog.color.copy(animeSky.hor).multiplyScalar(0.9); // distance melts into the sky colour
+  if (PAINTED && !night) scene.fog.color.copy(animeSky.hor).multiplyScalar(0.9);
+  if (sunsetU.value > 0.01) sun.color.lerp(new THREE.Color(1, 0.6, 0.35), sunsetU.value); // distance melts into the sky colour
   scene.fog.density = 0.004 + cloud * 0.006 + (weather.rain ? 0.008 : 0) + (weather.fog ? 0.03 : 0);
   windows.emissiveIntensity = night ? 2.2 : day < 0.5 ? 1 : 0.1;
   homeLight.intensity = night ? 6 : 0;
@@ -242,6 +254,51 @@ const animeSky = (() => {
   return { g, top, hor, gain, clouds };
 })();
 const DAY_TOP = new THREE.Color(0x1665e0), DAY_HOR = new THREE.Color(0xa9dcff), DUSK_TOP = new THREE.Color(0x6a68c9), DUSK_HOR = new THREE.Color(0xffb08a);
+
+// ---------- seashore (west, behind the sunset bench): sand, foam waves, glittering sun path ----------
+const seaT = { value: 0 }, sunsetU = { value: 0 };
+let sunsetOn = false;
+if (PAINTED) {
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(22, 120), new THREE.MeshToonMaterial({ color: 0xf6dfae }));
+  sand.rotation.x = -Math.PI / 2;
+  sand.position.set(-35, 0.025, 0);
+  sand.receiveShadow = true;
+  scene.add(sand);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.ShaderMaterial({
+    uniforms: { t: seaT, sunset: sunsetU },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform float t, sunset; varying vec3 vW;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        float d = -38.0 - vW.x; // distance out to sea from the shoreline
+        float shore = 0.9 * sin(t * 0.9 + vW.z * 0.08) + 0.4 * sin(t * 1.7 + vW.z * 0.21);
+        float edge = d + shore;
+        if (edge < 0.0) discard; // waves run up the sand and pull back
+        vec3 shallow = mix(vec3(0.35, 0.85, 0.9), vec3(1.0, 0.62, 0.45), sunset);
+        vec3 deep = mix(vec3(0.1, 0.42, 0.78), vec3(0.42, 0.26, 0.55), sunset);
+        vec3 c = mix(shallow, deep, smoothstep(0.0, 40.0, d));
+        float foam = 1.0 - smoothstep(0.0, 0.9, edge) + step(0.92, sin(edge * 2.2 - t * 2.4)) * (1.0 - smoothstep(0.0, 6.0, edge)) * 0.8;
+        c = mix(c, vec3(1.0), clamp(foam, 0.0, 1.0));
+        vec2 cell = floor(vec2(vW.x * 0.7, vW.z * 1.6) + vec2(t * 0.6, 0.0));
+        float glint = step(0.93, h(cell)) * (0.6 + 0.4 * sin(t * 6.0 + h(cell) * 30.0));
+        float path = exp(-pow(vW.z / (4.0 + d * 0.12), 2.0)) * sunset; // the sun's path of light toward you
+        c += vec3(1.0, 0.85, 0.55) * glint * (0.25 + 1.4 * path) + vec3(1.0, 0.7, 0.35) * path * 0.35;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(-388, 0.04, 0);
+  scene.add(sea);
+}
+const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(22, 48), new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false, toneMapped: false }));
+sunDisk.visible = false;
+scene.add(sunDisk);
+let camYaw = 0; // drag or Q/E turns the camera all the way round you
+export const turn = (a) => (camYaw += a);
+export const yaw = () => camYaw;
+export function setSunset(on) {
+  sunsetOn = !!on;
+}
 
 // ---------- precipitation ----------
 let precip = null;
@@ -373,6 +430,53 @@ scene.add(house);
   addBox(x1 - W2, x1 + W2, z0, z1, h);
   addBox(x0, x - 0.7, z1 - W2, z1 + W2, h);
   addBox(x + 0.7, x1, z1 - W2, z1 + W2, h);
+}
+if (PAINTED) {
+  const { x, z, w, d } = HOUSE, x0 = x - w / 2, z0 = z - d / 2;
+  const tm = (c) => new THREE.MeshToonMaterial({ color: c });
+  const box = (sx, sy, sz, c, px, py, pz, solid) => {
+    const m = mesh(new THREE.BoxGeometry(sx, sy, sz), tm(c), px, py, pz, house);
+    if (solid) addBox(px - sx / 2, px + sx / 2, pz - sz / 2, pz + sz / 2, py + sy / 2);
+    return m;
+  };
+  const disc = (r, c, px, py, pz) => { const m = mesh(new THREE.CylinderGeometry(r, r, 0.04, 32), tm(c), px, py, pz, house); m.castShadow = false; return m; };
+  // cream plaster on the inside of the walls, warm wood floor
+  box(w - 0.3, 2.9, 0.02, 0xfff1dc, x, 1.45, z0 + 0.14);
+  box(0.02, 2.9, d - 0.3, 0xfff1dc, x0 + 0.14, 1.45, z);
+  box(0.02, 2.9, d - 0.3, 0xfff1dc, x0 + w - 0.14, 1.45, z);
+  box(w - 0.3, 0.02, d - 0.3, 0xd9a066, x, 0.09, z).castShadow = false;
+  // bedroom (back left): bed with pink quilt, pillows, bedside lamp, round rug
+  box(2.0, 0.35, 1.5, 0xb7865a, x0 + 1.3, 0.28, z0 + 1.15, true);
+  box(1.9, 0.14, 1.4, 0xffb3cb, x0 + 1.35, 0.52, z0 + 1.15);
+  box(0.45, 0.16, 0.6, 0xffffff, x0 + 0.55, 0.62, z0 + 0.85);
+  box(0.45, 0.16, 0.6, 0xffffff, x0 + 0.55, 0.62, z0 + 1.45);
+  box(0.45, 0.5, 0.45, 0xc99a6b, x0 + 0.45, 0.25, z0 + 2.2, true);
+  mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), x0 + 0.45, 0.68, z0 + 2.2, house);
+  disc(0.9, 0xf6c6d8, x0 + 1.5, 0.11, z0 + 2.7);
+  // living room (middle): low round table, cushions, bookshelf with books, plants
+  mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 28), tm(0xc99a6b), x - 0.2, 0.42, z + 0.6, house);
+  mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.38, 12), tm(0xb7865a), x - 0.2, 0.2, z + 0.6, house);
+  for (const [cx, cz, c] of [[-0.95, 0.6, 0xa8d8ff], [0.55, 0.6, 0xfff1b8]]) box(0.5, 0.14, 0.5, c, x + cx, 0.16, z + cz);
+  box(0.35, 1.7, 1.4, 0xb7865a, x0 + 0.35, 0.85, z + 1.2, true);
+  [0x7fb3e8, 0xf28db8, 0xfff1b8, 0x8fd06a, 0xc9a2ff].forEach((c, i) => box(0.22, 0.3, 0.16, c, x0 + 0.38, 0.45 + (i % 3) * 0.5, z + 0.75 + i * 0.2));
+  for (const [px, pz] of [[x0 + 0.4, z + 2.6], [x + 3.0, z - 0.6]]) {
+    mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.35, 12), tm(0xe6a07a), px, 0.27, pz, house);
+    mesh(new THREE.IcosahedronGeometry(0.32, 1), tm(0x5fb85a), px, 0.65, pz, house);
+  }
+  // kitchen (right front): counter with sink and stove, mint fridge, hanging pans
+  box(0.65, 0.9, 1.9, 0xfff6ea, x + 3.05, 0.45, z + 1.6, true);
+  box(0.7, 0.05, 1.95, 0xd9a066, x + 3.05, 0.92, z + 1.6);
+  box(0.4, 0.02, 0.4, 0x2b2b33, x + 3.05, 0.95, z + 2.15);
+  box(0.4, 0.03, 0.45, 0x9fd8f0, x + 3.05, 0.95, z + 1.25);
+  box(0.7, 1.8, 0.7, 0xb8efd9, x + 3.0, 0.9, z + 0.2, true);
+  // washroom (back right): low tiled half wall, bathtub with water, sink, round mirror
+  box(0.1, 1.1, 2.3, 0xdff2fb, x + 1.5, 0.55, z0 + 1.15, true);
+  box(1.7, 0.02, 2.4, 0xdff2fb, x + 2.55, 0.1, z0 + 1.2).castShadow = false;
+  box(1.5, 0.55, 0.8, 0xffffff, x + 2.6, 0.28, z0 + 0.55, true);
+  box(1.3, 0.04, 0.6, 0x8fd8f0, x + 2.6, 0.5, z0 + 0.55);
+  box(0.5, 0.8, 0.4, 0xffffff, x + 3.15, 0.4, z0 + 1.6, true);
+  const mirror = mesh(new THREE.CircleGeometry(0.28, 28), new THREE.MeshBasicMaterial({ color: 0xcfefff }), x + 3.33, 1.45, z0 + 1.6, house);
+  mirror.rotation.y = -Math.PI / 2;
 }
 const homeLight = new THREE.PointLight(0xffb070, 0, 9, 1.6);
 homeLight.position.set(HOUSE.x, 2.4, HOUSE.z);
@@ -549,10 +653,10 @@ async function paintedNature(bushModel) {
   instTree(trees.map(([x, z]) => T(x, z, rnd(1.05, 1.45))), true);
   trees.forEach(([x, z]) => addCircle(x, z, 0.45));
   const far = [];
-  for (let k = 0; k < (LOW ? 30 : 60); k++) { const a = rnd(0, 6.28), r = rnd(36, 60); far.push(T(Math.cos(a) * r, Math.sin(a) * r, rnd(1.8, 2.8))); }
+  for (let k = 0; k < (LOW ? 30 : 60); k++) { const a = rnd(0, 6.28), r = rnd(36, 60); if (Math.cos(a) * r > -30) far.push(T(Math.cos(a) * r, Math.sin(a) * r, rnd(1.8, 2.8))); } // none on the sea
   instTree(far, false);
   const E = 31.5, hedge = []; // rounded hedge all around the park
-  for (let t = -E; t <= E; t += 1.6) hedge.push([t, -E], [t, E], [-E, t], [E, t]);
+  for (let t = -E; t <= E; t += 1.6) hedge.push([t, -E], [t, E], [E, t], ...(t > -14 && t < 18 ? [] : [[-E, t]])); // west side opens onto the sea
   const hg = new THREE.InstancedMesh(paintLeaves(mergeGeometries([clump(0.8, 0, 0.1, 0), clump(0.55, 0.6, 0.35, 0.2), clump(0.55, -0.55, 0.3, -0.2)]), -0.6, 0.9), leafMat(0x62b850, 0.02), hedge.length);
   hedge.forEach(([x, z], i) => hg.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.5, z), new THREE.Quaternion(), V(1.05, rnd(0.8, 1.1), 1.05))));
   hg.receiveShadow = true;
@@ -894,7 +998,7 @@ function toToon(o) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     #if defined(USE_MAP) && !defined(USE_ALPHATEST) // leaf cards blur into their see-through edges, so leave them sharp
       vec3 blur = texture2D(map, vMapUv, 6.0).rgb * diffuse;
-      diffuseColor.rgb = mix(blur, diffuseColor.rgb, 0.4);
+      diffuseColor.rgb = mix(blur, diffuseColor.rgb, 0.18); // mostly flat painted colour, a hint of texture
     #endif
     { // olive and dry foliage → fresh green (brick, wood and stone are redder, so they're left alone)
       vec3 c = diffuseColor.rgb;
@@ -1014,9 +1118,11 @@ export function update(me, them, showThem, dt) {
   const inside = inHouse(mp.x, mp.z);
   const wide = vw > vh * 1.1, side = close && wide ? 0.55 : 0;
   if (close) camGoal.set(focus.x + side, focus.y + 1.35, focus.z + (wide ? 2.6 : 3.4));
-  else camGoal.set(focus.x, focus.y + (inside ? 4.5 : 4.4), focus.z + (inside ? 4.2 : 7));
+  else if (sunsetOn) camGoal.set(focus.x + 4.2, focus.y + 1.9, focus.z + 1.2);
+  else { const r = inside ? 4.2 : 7; camGoal.set(focus.x + Math.sin(camYaw) * r, focus.y + (inside ? 4.5 : 4.4), focus.z + Math.cos(camYaw) * r); }
   camera.position.lerp(camGoal, 1 - Math.exp(-7 * dt)); // keep the character centred, no rubber-band lag
-  camera.lookAt(focus.x + side, focus.y + (close ? (wide ? 1.0 : 0.62) : 1.1), focus.z);
+  if (sunsetOn && !close) camera.lookAt(focus.x - 8, focus.y + 1.4, focus.z);
+  else camera.lookAt(focus.x + side, focus.y + (close ? (wide ? 1.0 : 0.62) : 1.1), focus.z);
   house.roof.visible = !inside;
   frontFade += ((inside ? 0.18 : 1) - frontFade) * Math.min(1, dt * 6);
   mat.brickFront.opacity = frontFade;
@@ -1037,5 +1143,6 @@ export function update(me, them, showThem, dt) {
   }
   updatePrecip(dt, focus);
   wind.value += dt * (0.7 + Math.min(2, weather.wind / 20));
+  seaT.value += dt;
   composer.render(dt);
 }

@@ -177,12 +177,26 @@ function toWorld(e) {
   const r = world.getBoundingClientRect();
   return { x: (e.clientX - r.left) / state.scale, y: (e.clientY - r.top) / state.scale };
 }
+// tap = walk there; drag = turn the camera around you (360°)
+let drag = null;
 stage.addEventListener('pointerdown', (e) => {
-  if (!state.mode || e.target.closest('button, #stick')) return;
+  if (!state.mode || e.target.closest('button, #stick, input')) return;
+  drag = { id: e.pointerId, x: e.clientX, moved: 0 };
+});
+addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x;
+  drag.x = e.clientX;
+  drag.moved += Math.abs(dx);
+  if (drag.moved > 6) view?.turn?.(-dx * 0.009);
+});
+addEventListener('pointerup', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (d.moved > 6) return;
   const p = R3 ? view.pick(e) : toWorld(e);
-  if (!p) return;
-  me.tx = p.x;
-  me.ty = p.y;
+  if (p) [me.tx, me.ty] = [p.x, p.y];
 });
 
 addEventListener('keydown', (e) => {
@@ -582,6 +596,10 @@ function frame(now) {
     const l = Math.hypot(dx, dy);
     if (l) [dx, dy] = [dx / l, dy / l];
     else if (Math.hypot(joy.x, joy.y) > 0.12) [dx, dy] = [joy.x, joy.y]; // joystick is analog: push further to go faster
+    if (keys.q) view?.turn?.(2 * dt);
+    if (keys.e) view?.turn?.(-2 * dt);
+    const cy = view?.yaw?.() || 0; // "up" always means away from the camera, wherever it has turned
+    if ((dx || dy) && cy) [dx, dy] = [dx * Math.cos(cy) + dy * Math.sin(cy), -dx * Math.sin(cy) + dy * Math.cos(cy)];
     // sprint: Shift, or the joystick pushed all the way
     const sprint = (dx || dy) && (keys.shift || Math.hypot(joy.x, joy.y) > 0.95);
     me.stun = Math.max(0, me.stun - dt);

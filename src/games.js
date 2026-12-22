@@ -130,7 +130,19 @@ export function init(c) {
     mc.font = `${S * 0.09}px system-ui`;
     mc.textAlign = 'center';
     mc.textBaseline = 'middle';
-    for (const [e, p] of [['🎲', SIGN], ['🎣', FISH], ['🌅', SUNSET]]) mc.fillText(e, X(p.x), X(p.z));
+    mc.fillStyle = '#f6dfae'; // beach and sea on the west side
+    mc.fillRect(0, X(-14), X(-31), 32 * k);
+    mc.fillStyle = '#5bb8e8';
+    mc.fillRect(0, X(-14), X(-34), 32 * k);
+    const label = (t, x, y) => { mc.lineWidth = S * 0.02; mc.strokeStyle = '#fff'; mc.fillStyle = '#2b2140'; mc.strokeText(t, x, y); mc.fillText(t, x, y); };
+    mc.font = `800 ${S * 0.052}px system-ui`;
+    for (const [t, x, z] of [['House', -11, -13.5], ['Pond', POND.x, POND.z + 6.5], ['Swings', 11, -16], ['Sea', -30, 15]]) label(t, X(x), X(z));
+    for (const [e, t, p, dz] of [['🎲', 'Games', SIGN, 3], ['🎣', 'Fishing', FISH, 3], ['🌅', 'Sunset', SUNSET, 3.2]]) {
+      mc.font = `${S * 0.085}px system-ui`;
+      mc.fillText(e, X(p.x), X(p.z));
+      mc.font = `800 ${S * 0.052}px system-ui`;
+      label(t, X(p.x), X(p.z + dz));
+    }
     const dot = (a, c) => {
       mc.fillStyle = c; mc.strokeStyle = '#fff'; mc.lineWidth = S * 0.018;
       mc.beginPath(); mc.arc(X((a.x - 500) * M), X((a.y - 500) * M), S * 0.035, 0, 7); mc.fill(); mc.stroke();
@@ -201,6 +213,7 @@ export function init(c) {
   // ---------- sunset bench: sit together ----------
   function sunsetStart(seat) {
     Object.assign(g, { mode: 'sunset', sat: false, t: 0, seat });
+    view.setSunset?.(true);
     [me.x, me.y, me.tx, me.vx, me.vy] = [Lm(SUNSET.x), Lm(SUNSET.z + seat), null, 0, 0]; // straight onto the seat
     if (state.mode === 'solo') [them.x, them.y, them.tx] = [Lm(SUNSET.x), Lm(SUNSET.z + 0.45), null];
     render();
@@ -226,6 +239,7 @@ export function init(c) {
     view.setAnimal('me', null);
     view.setAnimal('them', null);
     view.setPondOpen?.(false);
+    view.setSunset?.(false);
     me.el.querySelector('.label').textContent = 'You';
     if (say) status(state.mode === 'solo' ? 'Playing with an AI partner' : 'Together 💛');
   }
