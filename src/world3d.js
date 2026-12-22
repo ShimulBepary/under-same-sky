@@ -9,6 +9,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import * as SunCalcNS from 'suncalc';
+import { Avatar } from './avatar.js';
+import { DEFAULTS } from '../lib/look.js';
 const SunCalc = SunCalcNS.default ?? SunCalcNS; // CommonJS package: works with either interop
 
 const M = 0.05;
@@ -470,19 +472,21 @@ const ready = (async () => {
 loadRealSky();
 
 // ---------- people ----------
-function person(color) {
-  const g = new THREE.Group(), body = new THREE.Group();
-  const human = new THREE.Group();
-  const skin = new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.25 });
-  mesh(new THREE.CapsuleGeometry(0.3, 0.62, 8, 20), skin, 0, 0.62, 0, human);
-  const eye = new THREE.MeshStandardMaterial({ color: 0x2b2140, roughness: 0.3 });
-  for (const dx of [-0.1, 0.1]) mesh(new THREE.SphereGeometry(0.045, 12, 8), eye, dx, 0.92, 0.27, human).scale.set(1, 1.5, 0.6);
-  body.add(human);
+// Rigged, animated people (src/avatar.js); main.js sets each one's look.
+function person(look) {
+  const g = new THREE.Group(), body = new THREE.Group(), av = new Avatar(look);
+  body.add(av.root);
   g.add(body);
   scene.add(g);
-  return { g, body, human, yaw: 0, anim: null, t: 0, px: 0, pz: 0, beast: null };
+  return { g, body, av, human: av.root, yaw: 0, anim: null, t: 0, px: 0, pz: 0, beast: null };
 }
-const P = { me: person(0xff7a9c), them: person(0x7aa7ff) };
+const P = { me: person(DEFAULTS.him), them: person(DEFAULTS.her) };
+export const setLook = (who, look) => P[who].av.setLook(look);
+// Character creator: camera comes close and the player faces it.
+let close = false;
+export function closeUp(on) {
+  close = on;
+}
 
 // ---------- animals for "us as animals" (built from shapes; forward is +z) ----------
 const fur = (c, r = 0.95) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
@@ -676,20 +680,24 @@ export function update(me, them, showThem, dt) {
     if (moving) p.yaw = Math.atan2(dx, dz);
     let d = p.yaw - p.g.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (close && key === 'me') d = Math.atan2(Math.sin(-p.g.rotation.y), Math.cos(p.g.rotation.y));
+    else if (p.anim === 'hug') {
+      const o = P[key === 'me' ? 'them' : 'me'].g.position, face = Math.atan2(o.x - x, o.z - z) - p.g.rotation.y;
+      d = Math.atan2(Math.sin(face), Math.cos(face));
+    }
     p.g.rotation.y += d * Math.min(1, dt * 12);
     p.g.position.set(x, a.h || 0, z);
     [p.px, p.pz] = [x, z];
-    // body animation: walk bob, hug squash, kiss lean, dance spin, fall over
+    // body animation: mocap clips in avatar.js; kiss lean and falling over stay simple body tilts
     p.t += dt;
-    let sy = 1, sx = 1, rx = 0, ry = 0, by = moving && !(a.h > 0.05) ? Math.abs(Math.sin(time * 14)) * 0.06 : 0;
-    if (p.anim === 'hug' && p.t < 0.9) [sx, sy] = [1 + 0.08 * Math.sin(p.t * 14), 1 - 0.08 * Math.sin(p.t * 14)];
-    else if (p.anim === 'kiss' && p.t < 0.9) rx = 0.25 * Math.sin((p.t / 0.9) * Math.PI);
-    else if (p.anim === 'dance' && p.t < 2) [ry, by] = [p.t * 9, Math.abs(Math.sin(p.t * 10)) * 0.15];
+    let rx = 0;
+    if (p.anim === 'kiss' && p.t < 0.9) rx = 0.18 * Math.sin((p.t / 0.9) * Math.PI);
     else if (p.anim === 'fall' && p.t < 1.4) rx = Math.PI / 2 * Math.min(1, Math.sin(Math.min(1, p.t / 1.4) * Math.PI) * 1.6);
-    else p.anim = null;
-    p.body.scale.set(sx, sy, sx);
-    p.body.rotation.set(rx, ry, 0);
-    p.body.position.y = by;
+    else if (!((p.anim === 'hug' && p.t < 1.3) || (p.anim === 'dance' && p.t < 3))) p.anim = null;
+    p.body.rotation.set(rx, 0, 0);
+    const act = close && key === 'me' ? 'talk' : p.anim;
+    p.body.position.y = 0;
+    if (!p.beast) p.av.update(dt, moving ? Math.hypot(dx, dz) / Math.max(dt, 1e-3) : 0, Math.abs(a.vh || 0) > 0.5, act);
     const b = p.beast; // animal limbs: legs swing, wings flap, caterpillar ripples
     if (b) {
       if (b.mixer) {
@@ -706,9 +714,11 @@ export function update(me, them, showThem, dt) {
   const mp = P.me.g.position;
   focus.lerp(mp, Math.min(1, dt * 6));
   const inside = inHouse(mp.x, mp.z);
-  camGoal.set(focus.x, focus.y + (inside ? 4.5 : 4.4), focus.z + (inside ? 4.2 : 7));
+  const wide = vw > vh * 1.1, side = close && wide ? 0.55 : 0;
+  if (close) camGoal.set(focus.x + side, focus.y + 1.35, focus.z + (wide ? 2.6 : 3.4));
+  else camGoal.set(focus.x, focus.y + (inside ? 4.5 : 4.4), focus.z + (inside ? 4.2 : 7));
   camera.position.lerp(camGoal, Math.min(1, dt * 4));
-  camera.lookAt(focus.x, focus.y + 1.1, focus.z);
+  camera.lookAt(focus.x + side, focus.y + (close ? (wide ? 1.0 : 0.62) : 1.1), focus.z);
   house.roof.visible = !inside;
   frontFade += ((inside ? 0.18 : 1) - frontFade) * Math.min(1, dt * 6);
   mat.brickFront.opacity = frontFade;

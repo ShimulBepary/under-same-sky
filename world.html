@@ -16,6 +16,7 @@
       <span id="status" class="status" aria-live="polite"></span>
       <span id="sky-info" class="sky-info"></span>
       <span id="heart" class="heart" title="Hearts: stay close, hug and be careful"><i></i><b>80</b></span>
+      <button id="look-btn" class="look-btn" type="button" aria-label="Change your character">👤 Look</button>
       <span id="cards" class="cards" title="Postcards saved">📮 0</span>
     </header>
 
@@ -71,6 +72,18 @@
         <button id="copy-link" class="primary">Copy invite link</button>
         <p class="waiting">Waiting for your person to join<span>.</span><span>.</span><span>.</span></p>
         <a class="back" href="?">Cancel</a>
+      </div>
+    </section>
+
+    <section id="maker" class="maker" hidden aria-labelledby="maker-title">
+      <div class="sheet">
+        <h2 id="maker-title">Make your character</h2>
+        <div class="seg" role="group" aria-label="Body">
+          <button type="button" data-body="him">Him</button>
+          <button type="button" data-body="her">Her</button>
+        </div>
+        <div id="maker-opts" class="opts"></div>
+        <button id="maker-done" type="button" class="primary">Into the park</button>
       </div>
     </section>
 
