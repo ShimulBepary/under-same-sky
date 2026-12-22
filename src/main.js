@@ -586,16 +586,28 @@ function frame(now) {
     const sprint = (dx || dy) && (keys.shift || Math.hypot(joy.x, joy.y) > 0.95);
     me.stun = Math.max(0, me.stun - dt);
     if (me.stun > 0 || games?.frozen()) [dx, dy, me.tx] = [0, 0, null];
-    if (dx || dy) {
-      me.tx = null;
-      const sp = SPEED * (sprint ? 1.75 : 1) * (games?.speedMul() ?? 1) * dt;
-      tryMove(me, dx * sp, dy * sp);
-      if (sprint && me.h <= ground(me) + 0.01 && Math.random() < 0.08 * dt) trip(me, 'you tripped running too fast', 8);
-    } else if (me.stun <= 0) moveToward(me, dt);
+    // momentum: velocity eases toward where you steer (about 0.2 s to full speed and to a stop)
+    if (dx || dy) me.tx = null;
+    else if (me.tx != null && me.stun <= 0) {
+      const tx = me.tx - me.x, ty = me.ty - me.y, d = Math.hypot(tx, ty);
+      if (d < 4) me.tx = null;
+      else [dx, dy] = [(tx / d) * Math.min(1, d / 40), (ty / d) * Math.min(1, d / 40)]; // slow down on arrival
+    }
+    const top = SPEED * (sprint ? 1.75 : 1) * (games?.speedMul() ?? 1), ease = 1 - Math.exp(-11 * dt);
+    me.vx = (me.vx || 0) + (dx * top - (me.vx || 0)) * ease;
+    me.vy = (me.vy || 0) + (dy * top - (me.vy || 0)) * ease;
+    if (Math.hypot(me.vx, me.vy) < 1) me.vx = me.vy = 0;
+    else if (!tryMove(me, me.vx * dt, me.vy * dt)) [me.vx, me.vy, me.tx] = [0, 0, null]; // walked into a wall
+    if (sprint && me.h <= ground(me) + 0.01 && Math.random() < 0.08 * dt) trip(me, 'you tripped running too fast', 8);
     clampPos(me);
     physics(me, dt);
     if (state.mode === 'solo') games?.bot(dt, moveToward) || botStep(dt);
-    else moveToward(them, dt, SPEED * 1.4);
+    else if (them.tx != null) {
+      // live partner: positions arrive ~15 times a second; glide toward the latest instead of dashing and stopping
+      const gx = them.tx - them.x, gy = them.ty - them.y, k = 1 - Math.exp(-9 * dt);
+      if (Math.hypot(gx, gy) > 200) [them.x, them.y] = [them.tx, them.ty]; // far jump (respawn): snap
+      else [them.x, them.y] = [them.x + gx * k, them.y + gy * k];
+    }
     clampPos(them);
     if (state.mode === 'solo') physics(them, dt);
     games?.tick(dt);
