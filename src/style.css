@@ -229,7 +229,7 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
 /* "connecting from" world map when your person joins */
 .meetmap { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; padding: 16px; background: rgba(29, 22, 48, 0.72); backdrop-filter: blur(6px); animation: meetIn 0.35s ease-out; }
 .meetmap-card { width: min(720px, 100%); padding: 16px; border-radius: 24px; background: var(--paper, #fff8f0); box-shadow: 0 24px 60px #0007; text-align: center; }
-.meetmap canvas { width: 100%; height: auto; border-radius: 16px; display: block; }
+.meetmap canvas { width: 100%; height: auto; aspect-ratio: 1 / 0.56; width: min(100%, calc((100dvh - 200px) / 0.56)); margin: 0 auto; border-radius: 16px; display: block; background: radial-gradient(circle at 50% 45%, #1b2350, #070a1c 70%); }
 .meetmap-from { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; margin: 14px 0 4px; font-size: 1rem; }
 .meetmap-from .me { color: #e0507a; } .meetmap-from .them { color: #2f7fd8; }
 .meetmap-km { margin: 0 0 12px; font-size: 1.35rem; font-weight: 800; color: var(--ink, #2b2140); opacity: 0; transition: opacity 0.6s; }
