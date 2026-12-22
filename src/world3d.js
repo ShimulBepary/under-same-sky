@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import * as SunCalcNS from 'suncalc';
+import { tickSound } from './sound.js';
 import { Avatar } from './avatar.js';
 import { DEFAULTS } from '../lib/look.js';
 const SunCalc = SunCalcNS.default ?? SunCalcNS; // CommonJS package: works with either interop
@@ -183,8 +184,11 @@ function updateSky(dt, focus) {
       animeSky.hor.lerp(new THREE.Color(0xffa15a), k);
       animeSky.clouds.forEach((s) => s.material.color.lerp(new THREE.Color(1, 0.62, 0.55), k));
     }
+    sunsetClock = sunsetOn ? sunsetClock + dt : 0;
+    const sink = Math.min(1, sunsetClock / 45); // the sun slides down into the sea, the sky deepens
+    if (k > 0.01) animeSky.top.lerp(new THREE.Color(0x2a2a6e), sink * 0.6), animeSky.hor.lerp(new THREE.Color(0xff6a4a), sink * 0.5);
     sunDisk.visible = k > 0.01;
-    sunDisk.position.set(camera.position.x - 330, 14, camera.position.z);
+    sunDisk.position.set(camera.position.x - 330, 34 - sink * 40, camera.position.z);
     sunDisk.lookAt(camera.position);
     sunDisk.material.color.setRGB(1, 0.82, 0.48).multiplyScalar(1 + 2 * k);
     sun.color.setRGB(1, 0.93, 0.8); // warm sunlight that wraps the characters
@@ -293,6 +297,22 @@ if (PAINTED) {
 const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(22, 48), new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false, toneMapped: false }));
 sunDisk.visible = false;
 scene.add(sunDisk);
+let sunsetClock = 0; // seconds sitting at the bench: the sun sinks into the sea over ~45 s
+// birds gliding over the sea, flapping as they cross the sky
+const birdTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 48;
+  const x = c.getContext('2d');
+  x.strokeStyle = '#fff'; x.lineWidth = 7; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(6, 30); x.quadraticCurveTo(34, 4, 64, 34); x.quadraticCurveTo(94, 4, 122, 30); x.stroke();
+  return new THREE.CanvasTexture(c);
+})();
+const birds = PAINTED ? Array.from({ length: LOW ? 5 : 9 }, (_, i) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: birdTex, color: 0x3a2a4a, fog: false, depthWrite: false }));
+  s.userData = { x: -60 - (i % 3) * 14 - Math.random() * 20, y: 9 + (i % 4) * 2.5 + Math.random() * 3, o: Math.random() * 240, v: 5 + Math.random() * 3, f: 5 + Math.random() * 3 };
+  scene.add(s);
+  return s;
+}) : [];
 let camYaw = 0; // drag or Q/E turns the camera all the way round you
 export const turn = (a) => (camYaw += a);
 export const yaw = () => camYaw;
@@ -1144,5 +1164,15 @@ export function update(me, them, showThem, dt) {
   updatePrecip(dt, focus);
   wind.value += dt * (0.7 + Math.min(2, weather.wind / 20));
   seaT.value += dt;
+  for (const b of birds) {
+    const d = b.userData, z = ((seaT.value * d.v + d.o) % 260) - 130;
+    b.position.set(d.x, d.y + Math.sin(seaT.value * 0.7 + d.o) * 0.8, z);
+    b.scale.set(2.6, 1.0 * (0.35 + 0.65 * Math.abs(Math.sin(seaT.value * d.f + d.o))), 1); // wings beat
+  }
+  {
+    const p = P.me.g.position, sp = Math.hypot(p.x - (tickSound.lx ?? p.x), p.z - (tickSound.lz ?? p.z)) / Math.max(dt, 1e-3);
+    [tickSound.lx, tickSound.lz] = [p.x, p.z];
+    tickSound(dt, { sea: Math.max(0, p.x + 38), moving: sp > 0.6 && sp < 20, sunset: sunsetU.value, night: !birds.length || animeSky.top.getHSL({}).l < 0.15 });
+  }
   composer.render(dt);
 }

@@ -1,3 +1,4 @@
+import { sfx } from './sound.js';
 // Mini-games in the 3D park: hide and seek, and "us as animals".
 // Both players run the same rules locally; the one who starts a game sends its setup to the other.
 const M = 0.05;
@@ -171,6 +172,7 @@ export function init(c) {
 
   // ---------- fishing together ----------
   function fishStart() {
+    sfx('splash');
     Object.assign(g, { mode: 'fish', t: rnd(2, 5), bite: false, caught: 0, ai: rnd(6, 10) });
     [me.tx, me.ty] = [Lm(FISH.x), Lm(FISH.z - 0.6)];
     if (state.mode === 'solo') [them.tx, them.ty] = [Lm(FISH.x), Lm(FISH.z + 0.8)];
@@ -180,6 +182,7 @@ export function init(c) {
   function reel() {
     if (!g.bite) {
       g.t = rnd(2, 5);
+      sfx('miss');
       return toast('Too early, the fish swam off');
     }
     const [e, name, n] = pick(FISHES);
@@ -187,6 +190,7 @@ export function init(c) {
     g.t = rnd(2.5, 6);
     g.caught += 1;
     float(e, me.x, me.y - 40, 2);
+    sfx('catch');
     heart(n, `caught ${name}`);
     send({ t: 'game', game: 'fish-catch', fish: e, name });
     render();
@@ -195,6 +199,7 @@ export function init(c) {
     g.t -= real;
     if (!g.bite && g.t <= 0) {
       Object.assign(g, { bite: true, t: 1.4 });
+      sfx('bite');
       float('❗', me.x, me.y - 40, 1);
       render();
     } else if (g.bite && g.t <= 0) {
@@ -222,6 +227,7 @@ export function init(c) {
     if ((g.t += real) < 0.15) return; // let the teleport settle before sitting
     if (!g.sat) {
       g.sat = true;
+      sfx('sit');
       heart(10, 'watching the sunset together');
       log('sat together at sunset');
     }

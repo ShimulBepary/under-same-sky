@@ -207,3 +207,6 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
 .quest button.bite { background: #ff4f8b; color: #fff; animation: bite 0.4s ease-in-out infinite alternate; }
 @keyframes bite { to { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .quest button.bite { animation: none; } }
+
+.mute { position: fixed; top: 262px; left: 12px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid #fff; background: rgba(43, 33, 64, 0.7); font-size: 18px; cursor: pointer; z-index: 5; }
+@media (max-height: 500px) { .mute { top: 176px; left: 8px; width: 34px; height: 34px; font-size: 15px; } }

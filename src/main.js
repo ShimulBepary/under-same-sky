@@ -1,4 +1,5 @@
 import Peer from 'peerjs';
+import { startSound, toggleMute, isMuted } from './sound.js';
 import { sanitizeImagine, sanitizeItems, fallbackImagine, fallbackPostcard } from '../lib/sanitize.js';
 import { sanitizeLook, DEFAULTS, SKINS, HAIR_COLORS, CLOTH_COLORS, HAIR, TOPS, BOTTOMS } from '../lib/look.js';
 
@@ -179,6 +180,12 @@ function toWorld(e) {
 }
 // tap = walk there; drag = turn the camera around you (360°)
 let drag = null;
+addEventListener('pointerdown', startSound, { capture: true }); // browsers only allow sound after a tap or key
+addEventListener('keydown', startSound, { capture: true });
+const muteBtn = document.querySelector('#mute');
+const muteLabel = () => muteBtn && ((muteBtn.textContent = isMuted() ? '🔇' : '🔊'), muteBtn.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off'));
+muteLabel();
+muteBtn?.addEventListener('click', () => (toggleMute(), muteLabel()));
 stage.addEventListener('pointerdown', (e) => {
   if (!state.mode || e.target.closest('button, #stick, input')) return;
   drag = { id: e.pointerId, x: e.clientX, moved: 0 };
