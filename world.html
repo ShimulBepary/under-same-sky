@@ -57,21 +57,18 @@
       <div class="card" data-step="home">
         <h1>Under Same Sky</h1>
         <p class="lede">A small world for two people who live far apart. Walk to each other, hug, play together and watch the real sky.</p>
-        <button class="primary" data-go="partner">Play with your person</button>
-        <button id="try">Play with an AI partner</button>
-        <p class="hint">Judges: "Play with an AI partner" works on your own.</p>
-      </div>
-      <div class="card" data-step="partner" hidden>
-        <h2>Play with your person</h2>
-        <p class="lede">One of you creates a room and sends the code. Rooms hold two people.</p>
+        <h2 class="pick">Play with your person</h2>
+        <p class="hint">One of you creates a room and sends the code, the other joins with it.</p>
         <button id="invite" class="primary">Create a room</button>
         <form id="join" class="join">
           <label for="code" class="sr-only">Room code</label>
-          <input id="code" maxlength="6" placeholder="Room code" autocomplete="off" />
+          <input id="code" maxlength="6" placeholder="Got a code? Type it" autocomplete="off" />
           <button type="submit">Join</button>
         </form>
         <p id="start-error" class="error" role="alert"></p>
-        <button class="back" data-go="home">Back</button>
+        <p class="or"><span>or</span></p>
+        <button id="try">Play with an AI partner</button>
+        <p class="hint">Judges: "Play with an AI partner" works on your own.</p>
       </div>
       <div class="card" data-step="lobby" hidden>
         <h2>Your room</h2>

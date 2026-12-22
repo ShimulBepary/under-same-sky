@@ -687,7 +687,7 @@ $('#join').addEventListener('submit', (e) => {
 $('#code').addEventListener('input', () => ($('#start-error').textContent = ''));
 const params = new URLSearchParams(location.search);
 const roomParam = params.get('room');
-if (roomParam) ($('#code').value = roomParam.toUpperCase().slice(0, 6)), step('partner');
+if (roomParam) ($('#code').value = roomParam.toUpperCase().slice(0, 6)), step('home');
 else if (params.get('start') === 'solo') go(() => begin('solo'));
 else if (params.get('start') === 'invite') go(createRoom);
 
