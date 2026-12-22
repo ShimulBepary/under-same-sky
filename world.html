@@ -47,18 +47,31 @@
     </footer>
 
     <section id="start" class="overlay">
-      <div class="card">
+      <div class="card" data-step="home">
         <h1>Same Sky</h1>
-        <p class="lede">A small world for two people who live far apart. Walk to each other, hug, and build your place together.</p>
-        <button id="try" class="primary">Try it now with an AI partner</button>
-        <button id="invite">Invite your person</button>
+        <p class="lede">A small world for two people who live far apart. Walk to each other, hug, play together and watch the real sky.</p>
+        <button class="primary" data-go="partner">Play with your person</button>
+        <button id="try">Play with an AI partner</button>
+        <p class="hint">Judges: "Play with an AI partner" works on your own.</p>
+      </div>
+      <div class="card" data-step="partner" hidden>
+        <h2>Play with your person</h2>
+        <p class="lede">One of you creates a room and sends the code. Rooms hold two people.</p>
+        <button id="invite" class="primary">Create a room</button>
         <form id="join" class="join">
           <label for="code" class="sr-only">Room code</label>
           <input id="code" maxlength="6" placeholder="Room code" autocomplete="off" />
           <button type="submit">Join</button>
         </form>
         <p id="start-error" class="error" role="alert"></p>
-        <p class="hint">Judges: click "Try it now".</p>
+        <button class="back" data-go="home">Back</button>
+      </div>
+      <div class="card" data-step="lobby" hidden>
+        <h2>Your room</h2>
+        <p class="room-code" id="room-code" aria-live="polite">······</p>
+        <button id="copy-link" class="primary">Copy invite link</button>
+        <p class="waiting">Waiting for your person to join<span>.</span><span>.</span><span>.</span></p>
+        <a class="back" href="?">Cancel</a>
       </div>
     </section>
 
@@ -73,6 +86,14 @@
         <button id="maker-done" type="button" class="primary">Into the park</button>
       </div>
     </section>
+
+    <section id="games" class="games" hidden aria-label="Games">
+      <p>Play a game together</p>
+      <button data-game="hide">🙈 Hide and seek</button>
+      <button data-game="animals">🐾 Us as animals</button>
+    </section>
+    <aside id="quest" class="quest" hidden aria-live="polite"></aside>
+    <div id="cover" class="cover" hidden><p></p></div>
 
     <section id="postcard" class="overlay" hidden>
       <div class="card postcard">

@@ -81,8 +81,9 @@ function trip(a, why, loss) {
   if (a === me) heart(-loss, why);
 }
 function jump(a = me) {
-  if (a.stun > 0 || a.h > ground(a) + 0.01) return;
-  a.vh = JUMP_V;
+  if (a.stun > 0 || a.h > ground(a) + 0.01 || (a === me && games?.frozen())) return;
+  a.vh = JUMP_V * (a === me ? games?.jumpMul() ?? 1 : 1);
+  if (a === me) games?.event('jump');
 }
 const ground = (a) => (R3 ? view.ground(a.x, a.y, a.h) : 0);
 
@@ -216,13 +217,13 @@ function moveToward(a, dt, speed = SPEED) {
 function physics(a, dt) {
   const g = ground(a);
   if (a.h > g + 0.001 || a.vh > 0) {
-    a.vh -= GRAVITY * dt;
+    a.vh -= GRAVITY * (a === me ? games?.gravityMul() ?? 1 : 1) * dt;
     a.h += a.vh * dt;
     a.peak = Math.max(a.peak, a.h);
     if (a.h <= g) {
       const fall = a.peak - g;
       [a.h, a.vh, a.peak] = [g, 0, g];
-      if (fall > SAFE_FALL) trip(a, `you fell ${fall.toFixed(1)} m`, Math.round((fall - SAFE_FALL) * 24));
+      if (fall > SAFE_FALL && !(a === me && games?.gravityMul() < 1)) trip(a, `you fell ${fall.toFixed(1)} m`, Math.round((fall - SAFE_FALL) * 24));
     }
   } else [a.h, a.peak] = [g, g];
 }
@@ -257,6 +258,7 @@ function emote(kind, from = me, remote = false) {
   if (!remote && !['dance', 'sky'].includes(kind) && (them.el.hidden || dist(me, them) > NEAR)) {
     return toast(them.el.hidden ? 'Your person is not here yet' : 'Walk closer to your person first');
   }
+  games?.event('emote', kind);
   [from, ...(kind === 'hug' ? [from === me ? them : me] : [])].forEach((a) => view?.anim(a.id, kind));
   if (kind === 'hug') {
     [me, them].forEach((a) => a.el.classList.add('hug'));
@@ -376,6 +378,7 @@ function send(m) {
 function wire(conn) {
   state.conn = conn;
   conn.on('open', () => {
+    if (!state.mode) begin('host'); // host waited in the lobby until now
     them.el.hidden = false;
     status('Together 💛');
     say(them, 'Hi you 💛');
@@ -406,6 +409,7 @@ function onData(m) {
     if (Number.isFinite(m.x)) [them.x, them.y] = [m.x, m.y];
   } else if (m.t === 'postcard' && typeof m.text === 'string') showPostcard(m.text.slice(0, 400));
   else if (m.t === 'look') view?.setLook('them', sanitizeLook(m.look));
+  else if (m.t === 'game') games?.onData(m);
 }
 
 function host() {
@@ -414,8 +418,13 @@ function host() {
   peer.on('open', () => {
     const link = `${location.origin}${location.pathname}?room=${code}`;
     status(`Room ${code} · waiting for your person`);
-    navigator.clipboard?.writeText(link).catch(() => {});
-    toast(`Invite link copied. Room code: ${code}`);
+    if ($('#room-code')) {
+      $('#room-code').textContent = code;
+      $('#copy-link').onclick = () => navigator.clipboard?.writeText(link).then(() => toast('Invite link copied'));
+    } else {
+      navigator.clipboard?.writeText(link).catch(() => {});
+      toast(`Invite link copied. Room code: ${code}`);
+    }
   });
   peer.on('connection', (conn) => (state.conn?.open ? conn.close() : wire(conn)));
   peer.on('error', (e) => {
@@ -515,30 +524,40 @@ $('#maker-done')?.addEventListener('click', () => {
 $('#look-btn')?.addEventListener('click', () => openMaker());
 view?.setLook('me', myLook);
 view?.setLook('them', partnerFor(myLook));
-// First visit in 3D: make your character, then enter the park.
-const go = (mode, then) => {
-  if (R3 && !localStorage.getItem(LOOK_KEY)) {
-    $('#start').hidden = true;
-    return openMaker(() => (begin(mode), then?.()));
-  }
-  begin(mode);
-  then?.();
-};
+// 3D page: home → partner → lobby steps; the 2D page has one card and creates the room straight away
+const step = (name) => document.querySelectorAll('[data-step]').forEach((c) => (c.hidden = c.dataset.step !== name));
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => step(b.dataset.go)));
+function createRoom() {
+  if ($('[data-step="lobby"]')) step('lobby');
+  else begin('host');
+  host();
+}
 
-$('#try').addEventListener('click', () => go('solo'));
-$('#invite').addEventListener('click', () => go('host', host));
+// First visit in 3D: make your character, then carry on (park, lobby or joining).
+const go = (then) => {
+  if (!R3 || localStorage.getItem(LOOK_KEY)) return then();
+  $('#start').hidden = true;
+  openMaker(() => (($('#start').hidden = false), then()));
+};
+$('#try').addEventListener('click', () => go(() => begin('solo')));
+$('#invite').addEventListener('click', () => go(createRoom));
 $('#join').addEventListener('submit', (e) => {
   e.preventDefault();
   const code = $('#code').value.trim().toUpperCase();
   if (!/^[A-Z2-9]{6}$/.test(code)) return ($('#start-error').textContent = 'Enter the 6-character room code');
-  go('guest', () => join(code));
+  go(() => (begin('guest'), join(code)));
 });
 $('#code').addEventListener('input', () => ($('#start-error').textContent = ''));
 const params = new URLSearchParams(location.search);
 const roomParam = params.get('room');
-if (roomParam) $('#code').value = roomParam.toUpperCase().slice(0, 6);
-else if (params.get('start') === 'solo') go('solo');
-else if (params.get('start') === 'invite') go('host', host);
+if (roomParam) ($('#code').value = roomParam.toUpperCase().slice(0, 6)), step('partner');
+else if (params.get('start') === 'solo') go(() => begin('solo'));
+else if (params.get('start') === 'invite') go(createRoom);
+
+// mini-games (3D park only)
+const games = R3
+  ? (await import('./games.js')).init({ me, them, state, heart, toast, say, send, status, log, dist, float, scr, NEAR, view })
+  : null;
 
 // ---------- loop ----------
 let last = performance.now(), sendT = 0;
@@ -554,19 +573,20 @@ function frame(now) {
     // sprint: Shift, or the joystick pushed all the way. Running fast can trip you (about 1 in 12 per second).
     const sprint = (dx || dy) && (keys.shift || Math.hypot(joy.x, joy.y) > 0.95);
     me.stun = Math.max(0, me.stun - dt);
-    if (me.stun > 0) [dx, dy] = [0, 0];
+    if (me.stun > 0 || games?.frozen()) [dx, dy, me.tx] = [0, 0, null];
     if (dx || dy) {
       me.tx = null;
-      const sp = SPEED * (sprint ? 1.75 : 1) * dt;
+      const sp = SPEED * (sprint ? 1.75 : 1) * (games?.speedMul() ?? 1) * dt;
       tryMove(me, dx * sp, dy * sp);
       if (sprint && me.h <= ground(me) + 0.01 && Math.random() < 0.08 * dt) trip(me, 'you tripped running too fast', 8);
     } else if (me.stun <= 0) moveToward(me, dt);
     clampPos(me);
     physics(me, dt);
-    if (state.mode === 'solo') botStep(dt);
+    if (state.mode === 'solo') games?.bot(dt, moveToward) || botStep(dt);
     else moveToward(them, dt, SPEED * 1.4);
     clampPos(them);
     if (state.mode === 'solo') physics(them, dt);
+    games?.tick(dt);
     if (state.holding && dist(me, them) > NEAR * 3) {
       state.holding = false;
       heart(-5, 'you let go of each other');

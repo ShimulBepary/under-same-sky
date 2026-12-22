@@ -142,3 +142,30 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
   .sw { width: 30px; height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .sw { transition: none; } }
+
+/* ---------- menu, lobby, mini-games (3D park) ---------- */
+.card[hidden] { display: none; }
+.card h2 { font-family: 'Fraunces', serif; font-size: 1.8rem; margin: 0; }
+.card .back { background: none; color: var(--soft); font-weight: 600; text-decoration: none; padding: 0.3em; }
+.room-code { font-family: 'Fraunces', serif; font-size: 2.6rem; letter-spacing: 0.18em; margin: 4px 0; color: var(--ink); }
+.waiting { margin: 0; color: var(--soft); }
+.waiting span { animation: blink 1.4s infinite; }
+.waiting span:nth-child(2) { animation-delay: 0.2s; }
+.waiting span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+.games { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 4000; background: var(--paper); border-radius: 18px; padding: 12px; display: grid; gap: 8px; box-shadow: 0 12px 36px #0005; text-align: center; animation: rise-in 0.3s ease-out; }
+.games[hidden] { display: none; }
+.games p { margin: 0; font-weight: 800; }
+.games button { background: #efe6f7; }
+.quest { position: fixed; top: 64px; right: 12px; z-index: 4000; background: #fffdf8ee; border-radius: 16px; padding: 12px 14px; width: min(270px, calc(100vw - 24px)); box-shadow: 0 10px 30px #0004; font-size: 0.9rem; }
+.quest[hidden] { display: none; }
+.quest h3 { margin: 0 0 6px; font-size: 1rem; }
+.quest p { margin: 0 0 8px; font-size: 1.4rem; font-weight: 800; }
+.quest ul { margin: 0 0 8px; padding-left: 1.1em; display: grid; gap: 4px; }
+.quest li.done { text-decoration: line-through; opacity: 0.55; }
+.quest li.done::marker { content: '✓ '; }
+.quest button { font-size: 0.8rem; padding: 0.35em 0.8em; background: #efe6f7; }
+.cover { position: fixed; inset: 0; z-index: 4500; background: #0d0a16f2; display: grid; place-items: center; color: #fff; }
+.cover[hidden] { display: none; }
+.cover p { font-family: 'Fraunces', serif; font-size: 2.4rem; }
+@media (max-width: 640px) { .quest { top: auto; bottom: 150px; right: 8px; } .games { bottom: 150px; } }
