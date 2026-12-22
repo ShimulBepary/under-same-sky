@@ -1,7 +1,11 @@
 import Peer from 'peerjs';
 import { sanitizeImagine, sanitizeItems, fallbackImagine, fallbackPostcard } from '../lib/sanitize.js';
 
-const W = 1000, H = 640, TOP = 0.64 * H, SPEED = 230, NEAR = 120;
+// The same game logic drives the 2D park (play.html) and the 3D park (world.html, data-mode="3d").
+const R3 = document.body.dataset.mode === '3d';
+const view = R3 ? await import('./world3d.js') : null;
+const W = 1000, H = R3 ? 1000 : 640, TOP = R3 ? 0 : 0.64 * H, SPEED = R3 ? 90 : 230, NEAR = R3 ? 60 : 120;
+const GRAVITY = 18, JUMP_V = 6.6, SAFE_FALL = 2.2; // metres, m/s; heights only matter in 3D
 const $ = (s) => document.querySelector(s);
 const world = $('#world'), stage = $('#stage');
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -18,10 +22,10 @@ function makeAvatar(cls, label, x, y) {
   el.innerHTML = '<div class="body"><i></i><i></i></div><span class="label"></span><div class="bubble" hidden></div>';
   el.querySelector('.label').textContent = label;
   world.append(el);
-  return { el, x, y, tx: null, ty: null };
+  return { el, id: cls, x, y, tx: null, ty: null, h: 0, vh: 0, peak: 0, stun: 0 };
 }
-const me = makeAvatar('me', 'You', 420, 500);
-const them = makeAvatar('them', 'Your person', 580, 500);
+const me = makeAvatar('me', 'You', 420, R3 ? 560 : 500);
+const them = makeAvatar('them', 'Your person', 580, R3 ? 560 : 500);
 them.el.hidden = true;
 
 function say(a, text, ms = 4000) {
@@ -31,6 +35,55 @@ function say(a, text, ms = 4000) {
   clearTimeout(b._t);
   b._t = setTimeout(() => (b.hidden = true), ms);
 }
+
+// screen point above a logical position (in 3D: projected from the camera)
+const scr = (x, y, up = 70) => (R3 ? view.screen(x, y, 2.1) : { x, y: y - up });
+
+// ---------- hearts: closeness fills them, accidents and drifting apart drain them ----------
+state.heart = 80;
+const heartGain = {};
+function heart(delta, why) {
+  const before = state.heart;
+  state.heart = Math.max(0, Math.min(100, state.heart + delta));
+  const el = $('#heart');
+  if (el) {
+    el.querySelector('b').textContent = Math.round(state.heart);
+    el.style.setProperty('--h', `${state.heart}%`);
+    el.classList.toggle('low', state.heart < 30);
+  }
+  if (Math.abs(delta) >= 3) {
+    const p = scr(me.x, me.y, 90);
+    float(delta > 0 ? '💗' : '💔', p.x, p.y);
+    if (why) toast(`${delta > 0 ? '+' : ''}${Math.round(delta)} hearts · ${why}`);
+  }
+  if (state.heart <= 0 && before > 0) {
+    toast('Your heart gave out. You wake up next to your person.');
+    [me.x, me.y, me.h, me.vh, me.peak] = [them.x + 40, them.y, 0, 0, 0];
+    me.tx = null;
+    state.heart = 40;
+    heart(0);
+  }
+}
+// emotes give hearts at most once per 8 s each, so spamming does nothing
+function heartFor(kind, amount, why) {
+  const now = performance.now();
+  if (now - (heartGain[kind] ?? -1e9) < 8000) return;
+  heartGain[kind] = now;
+  heart(amount, why);
+}
+function trip(a, why, loss) {
+  a.stun = 1.3;
+  a.tx = null;
+  view?.anim(a.id, 'fall');
+  a.el.classList.add('fallen');
+  setTimeout(() => a.el.classList.remove('fallen'), 1300);
+  if (a === me) heart(-loss, why);
+}
+function jump(a = me) {
+  if (a.stun > 0 || a.h > ground(a) + 0.01) return;
+  a.vh = JUMP_V;
+}
+const ground = (a) => (R3 ? view.ground(a.x, a.y, a.h) : 0);
 
 function float(emoji, x, y, n = 1) {
   for (let i = 0; i < n; i++) {
@@ -58,7 +111,10 @@ const status = (t) => ($('#status').textContent = t);
 const log = (e) => state.log.push(e);
 
 // ---------- world items ----------
+// AI gives x 0.05..0.95, y 0.68..0.95; in 3D that maps onto the open lawn around the picnic table
+const itemPos = (it) => (R3 ? { x: 220 + it.x * 560, y: 520 + (it.y - 0.68) * 900 } : { x: it.x * W, y: it.y * H });
 function addItem(it, pop = true) {
+  if (R3) return view.addItem(it, itemPos(it));
   const el = document.createElement('div');
   el.className = 'item';
   const e = document.createElement('span');
@@ -108,6 +164,7 @@ stick.addEventListener('pointercancel', joyEnd);
 
 // ---------- layout ----------
 function fit() {
+  if (R3) return (state.scale = 1);
   const r = stage.getBoundingClientRect();
   state.scale = Math.min(r.width / W, r.height / H);
   world.style.transform = `translate(${(r.width - W * state.scale) / 2}px, ${(r.height - H * state.scale) / 2}px) scale(${state.scale})`;
@@ -120,7 +177,8 @@ function toWorld(e) {
 }
 stage.addEventListener('pointerdown', (e) => {
   if (!state.mode || e.target.closest('button, #stick')) return;
-  const p = toWorld(e);
+  const p = R3 ? view.pick(e) : toWorld(e);
+  if (!p) return;
   me.tx = p.x;
   me.ty = p.y;
 });
@@ -128,26 +186,48 @@ stage.addEventListener('pointerdown', (e) => {
 addEventListener('keydown', (e) => {
   if (e.target.closest('input')) return;
   keys[e.key.toLowerCase()] = true;
-  if (e.key.startsWith('Arrow')) e.preventDefault();
+  if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+  if (e.key === ' ' && state.mode) jump();
 });
 addEventListener('keyup', (e) => (keys[e.key.toLowerCase()] = false));
+$('#jump')?.addEventListener('click', () => state.mode && jump());
 
 const clampPos = (a) => {
   a.x = Math.min(W - 30, Math.max(30, a.x));
   a.y = Math.min(H - 10, Math.max(TOP + 20, a.y));
 };
+// move with collision: slide along walls one axis at a time
+function tryMove(a, dx, dy) {
+  const x0 = a.x, y0 = a.y;
+  if (!view?.blocked(a.x + dx, a.y, a.h)) a.x += dx;
+  if (!view?.blocked(a.x, a.y + dy, a.h)) a.y += dy;
+  return a.x !== x0 || a.y !== y0;
+}
 function moveToward(a, dt, speed = SPEED) {
   if (a.tx == null) return false;
   const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
   if (d < 4) return (a.tx = null), false;
   const s = Math.min(d, speed * dt);
-  a.x += (dx / d) * s;
-  a.y += (dy / d) * s;
+  if (!tryMove(a, (dx / d) * s, (dy / d) * s)) a.tx = null; // stuck on a wall: give up this target
   return true;
+}
+// gravity, landing and fall damage (3D surfaces; in 2D the ground is always 0)
+function physics(a, dt) {
+  const g = ground(a);
+  if (a.h > g + 0.001 || a.vh > 0) {
+    a.vh -= GRAVITY * dt;
+    a.h += a.vh * dt;
+    a.peak = Math.max(a.peak, a.h);
+    if (a.h <= g) {
+      const fall = a.peak - g;
+      [a.h, a.vh, a.peak] = [g, 0, g];
+      if (fall > SAFE_FALL) trip(a, `you fell ${fall.toFixed(1)} m`, Math.round((fall - SAFE_FALL) * 24));
+    }
+  } else [a.h, a.peak] = [g, g];
 }
 
 // ---------- AI partner (solo mode) ----------
-const IDLE = ['I missed you today 💛', 'Race you to the lake!', 'Tell me about your day?', 'This place feels like us.', 'Imagine something for us ✨', 'Come here, I want a hug 🤗'];
+const IDLE = ['I missed you today 💛', R3 ? 'Race you to the swings!' : 'Race you to the lake!', 'Tell me about your day?', 'This place feels like us.', 'Imagine something for us ✨', 'Come here, I want a hug 🤗'];
 const bot = { timer: 2, line: 6 };
 function botStep(dt) {
   if (state.holding) {
@@ -158,8 +238,8 @@ function botStep(dt) {
     const r = Math.random();
     if (r < 0.55) [them.tx, them.ty] = [me.x + pick([-70, 70]), me.y + rand(-15, 15)];
     else if (r < 0.8 && state.items.length) {
-      const it = pick(state.items);
-      [them.tx, them.ty] = [it.x * W + 50, it.y * H + 20];
+      const p = itemPos(pick(state.items));
+      [them.tx, them.ty] = [p.x + 50, p.y + 20];
     } else [them.tx, them.ty] = [rand(60, W - 60), rand(TOP + 40, H - 30)];
   }
   moveToward(them, dt, SPEED * 0.85);
@@ -171,10 +251,12 @@ function botStep(dt) {
 
 // ---------- emotes ----------
 function emote(kind, from = me, remote = false) {
-  const mid = { x: (me.x + them.x) / 2, y: Math.min(me.y, them.y) - 70 };
+  const mid = scr((me.x + them.x) / 2, Math.min(me.y, them.y));
+  const above = (a) => scr(a.x, a.y, 90);
   if (!remote && !['dance', 'sky'].includes(kind) && (them.el.hidden || dist(me, them) > NEAR)) {
     return toast(them.el.hidden ? 'Your person is not here yet' : 'Walk closer to your person first');
   }
+  [from, ...(kind === 'hug' ? [from === me ? them : me] : [])].forEach((a) => view?.anim(a.id, kind));
   if (kind === 'hug') {
     [me, them].forEach((a) => a.el.classList.add('hug'));
     setTimeout(() => [me, them].forEach((a) => a.el.classList.remove('hug')), 1300);
@@ -190,11 +272,15 @@ function emote(kind, from = me, remote = false) {
   } else if (kind === 'dance') {
     from.el.classList.add('dance');
     setTimeout(() => from.el.classList.remove('dance'), 2000);
-    float('🎶', from.x, from.y - 90, 2);
+    float('🎶', above(from).x, above(from).y, 2);
   } else if (kind === 'sky') {
     world.classList.add('night');
+    view?.night(true);
     float('⭐', mid.x, mid.y, 3);
   }
+  const gain = { hug: [12, 'a hug'], kiss: [8, 'a kiss'], dance: [4, 'dancing'], sky: [10, 'stars together'] }[kind];
+  if (kind === 'hold' && state.holding) heartFor('hold', 5, 'holding hands');
+  else if (gain) heartFor(kind, ...gain);
   if (remote) return;
   log(kind === 'sky' ? 'watched the stars together' : kind);
   send({ t: 'emote', kind });
@@ -245,8 +331,8 @@ $('#imagine').addEventListener('submit', async (e) => {
   log(`imagined ${wish}`);
   toast(res.say);
   if (state.mode === 'solo' && res.partner_line) {
-    const it = res.items[0];
-    [them.tx, them.ty] = [it.x * W + 50, it.y * H + 20];
+    const p = itemPos(res.items[0]);
+    [them.tx, them.ty] = [p.x + 50, p.y + 20];
     setTimeout(() => say(them, res.partner_line), 1200);
   }
 });
@@ -273,6 +359,7 @@ $('#pc-copy').addEventListener('click', () => navigator.clipboard?.writeText(`${
 $('#pc-close').addEventListener('click', () => {
   $('#postcard').hidden = true;
   world.classList.remove('night');
+  view?.night(false);
   state.log = [];
 });
 $('#cards').textContent = `📮 ${JSON.parse(localStorage.getItem('samesky.postcards') || '[]').length}`;
@@ -302,7 +389,10 @@ function wire(conn) {
 }
 function onData(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.t === 'pos' && Number.isFinite(m.x) && Number.isFinite(m.y)) [them.tx, them.ty] = [m.x, m.y];
+  if (m.t === 'pos' && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+    [them.tx, them.ty] = [m.x, m.y];
+    if (Number.isFinite(m.h)) them.h = Math.min(6, Math.max(0, m.h));
+  }
   else if (m.t === 'emote' && ['hug', 'kiss', 'hold', 'dance', 'sky'].includes(m.kind)) {
     emote(m.kind, them, true);
     log(m.kind === 'sky' ? 'watched the stars together' : m.kind);
@@ -345,6 +435,7 @@ function join(code) {
 function begin(mode) {
   state.mode = mode;
   $('#start').hidden = true;
+  heart(0);
   fit();
   if (mode === 'solo') {
     them.el.hidden = false;
@@ -380,27 +471,53 @@ function frame(now) {
     const l = Math.hypot(dx, dy);
     if (l) [dx, dy] = [dx / l, dy / l];
     else if (Math.hypot(joy.x, joy.y) > 0.12) [dx, dy] = [joy.x, joy.y]; // joystick is analog: push further to go faster
+    // sprint: Shift, or the joystick pushed all the way. Running fast can trip you (about 1 in 12 per second).
+    const sprint = (dx || dy) && (keys.shift || Math.hypot(joy.x, joy.y) > 0.95);
+    me.stun = Math.max(0, me.stun - dt);
+    if (me.stun > 0) [dx, dy] = [0, 0];
     if (dx || dy) {
       me.tx = null;
-      me.x += dx * SPEED * dt;
-      me.y += dy * SPEED * dt;
-    } else moveToward(me, dt);
+      const sp = SPEED * (sprint ? 1.75 : 1) * dt;
+      tryMove(me, dx * sp, dy * sp);
+      if (sprint && me.h <= ground(me) + 0.01 && Math.random() < 0.08 * dt) trip(me, 'you tripped running too fast', 8);
+    } else if (me.stun <= 0) moveToward(me, dt);
     clampPos(me);
+    physics(me, dt);
     if (state.mode === 'solo') botStep(dt);
     else moveToward(them, dt, SPEED * 1.4);
     clampPos(them);
-    if (state.holding && state.mode !== 'solo' && dist(me, them) > NEAR * 2) state.holding = false;
-    if ((sendT += dt) > 0.066) (sendT = 0), send({ t: 'pos', x: Math.round(me.x), y: Math.round(me.y) });
+    if (state.mode === 'solo') physics(them, dt);
+    if (state.holding && dist(me, them) > NEAR * 3) {
+      state.holding = false;
+      heart(-5, 'you let go of each other');
+    }
+    // being near your person keeps hearts steady; long stretches apart slowly drain them
+    if (!them.el.hidden) {
+      const d = dist(me, them);
+      state.apart = d > NEAR * 6 ? (state.apart || 0) + dt : 0;
+      if (d < NEAR * 2) heart(0.7 * dt);
+      else if (state.apart > 12) heart(-0.5 * dt);
+      if (state.apart > 12 && !state.warned) (state.warned = true), toast('You miss your person. Hearts drain while you are apart.');
+      if (d < NEAR * 2) state.warned = false;
+    }
+    if ((sendT += dt) > 0.066) (sendT = 0), send({ t: 'pos', x: Math.round(me.x), y: Math.round(me.y), h: +me.h.toFixed(2) });
   }
   for (const a of [me, them]) {
     const moved = Math.abs(a.x - (a.px ?? a.x)) + Math.abs(a.y - (a.py ?? a.y)) > 0.5;
     if (moved !== a.walking) a.el.classList.toggle('walking', (a.walking = moved));
     [a.px, a.py] = [a.x, a.y];
-    a.el.style.transform = `translate3d(${a.x}px, ${a.y}px, 0)`;
-    a.el.style.zIndex = Math.round(a.y);
+    if (R3) {
+      const p = view.screen(a.x, a.y, a.h);
+      a.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
+      a.el.style.visibility = p.hidden ? 'hidden' : '';
+    } else {
+      a.el.style.transform = `translate3d(${a.x}px, ${a.y - a.h * 40}px, 0)`;
+      a.el.style.zIndex = Math.round(a.y);
+    }
   }
+  view?.update(me, them, !them.el.hidden, dt);
   const hl = $('#handline');
-  hl.hidden = !state.holding || them.el.hidden;
+  hl.hidden = R3 || !state.holding || them.el.hidden;
   if (!hl.hidden) {
     const [ax, ay, bx, by] = [me.x, me.y - 26, them.x, them.y - 26];
     hl.style.width = `${Math.hypot(bx - ax, by - ay)}px`;

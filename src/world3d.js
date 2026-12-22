@@ -1,0 +1,529 @@
+// 3D view for Same Sky. main.js keeps all game logic in "logical" units (0..1000 on both axes);
+// this file draws it: 1 logical unit = 5 cm, park centre = (500, 500).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import * as SunCalcNS from 'suncalc';
+const SunCalc = SunCalcNS.default ?? SunCalcNS; // CommonJS package: works with either interop
+
+const M = 0.05;
+const toM = (x, y) => [(x - 500) * M, (y - 500) * M];
+const toL = (mx, mz) => [mx / M + 500, mz / M + 500];
+const LOW = matchMedia('(pointer: coarse)').matches || innerWidth < 900;
+const UP = new THREE.Vector3(0, 1, 0);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+// ---------- renderer ----------
+const canvas = document.querySelector('#gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1.25 : 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+camera.position.set(0, 7, 12);
+let vw = 1, vh = 1;
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  [vw, vh] = [r.width, r.height];
+  renderer.setSize(vw, vh, false);
+  camera.aspect = vw / vh;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- sky, sun, moon ----------
+const sky = new Sky();
+sky.scale.setScalar(500);
+scene.add(sky);
+const SU = sky.material.uniforms;
+SU.mieCoefficient.value = 0.005;
+SU.mieDirectionalG.value = 0.8;
+const envScene = new THREE.Scene();
+const envSky = new Sky();
+envSky.material = sky.material;
+envSky.scale.setScalar(500);
+envScene.add(envSky);
+const pmrem = new THREE.PMREMGenerator(renderer);
+let skyEnv = null, nightEnv = null, nightTex = null, lastEnvAlt = 99;
+
+const sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.castShadow = true;
+sun.shadow.mapSize.setScalar(LOW ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 120 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+const moon = new THREE.DirectionalLight(0x9db4ff, 0);
+scene.add(moon);
+const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x3b4a2a, 0.3);
+scene.add(hemi);
+scene.fog = new THREE.FogExp2(0xc9d6e3, 0.01);
+
+// real-world place, time and weather
+const geo = { lat: 41.9, lon: 12.5, city: 'Rome' };
+const weather = { cloud: 0.2, rain: 0, snow: 0, temp: null, label: '' };
+const WEATHER = { 0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'drizzle', 53: 'drizzle', 55: 'drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'showers', 81: 'showers', 82: 'heavy showers', 95: 'thunderstorm' };
+async function loadRealSky() {
+  try {
+    // Time zone city as a rough location: no location prompt, nothing precise leaves the browser.
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome';
+    const city = tz.split('/').pop().replace(/_/g, ' ');
+    const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`)).json();
+    if (g.results?.[0]) Object.assign(geo, { lat: g.results[0].latitude, lon: g.results[0].longitude, city: g.results[0].name });
+    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code,cloud_cover`)).json();
+    const c = w.current, code = c.weather_code;
+    Object.assign(weather, {
+      cloud: c.cloud_cover / 100,
+      rain: (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95 ? 1 : 0,
+      snow: (code >= 71 && code <= 77) || code === 85 || code === 86 ? 1 : 0,
+      fog: code === 45 || code === 48,
+      temp: Math.round(c.temperature_2m),
+      label: WEATHER[code] || '',
+    });
+    makePrecip();
+  } catch {} // offline: keep the default clear Rome sky
+  info();
+}
+function info() {
+  const el = document.querySelector('#sky-info');
+  if (!el) return;
+  const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  el.textContent = `${geo.city} · ${t}${weather.temp != null ? ` · ${weather.temp}° ${weather.label}` : ''}`;
+}
+setInterval(info, 30000);
+
+let nightK = 0, nightTarget = 0;
+const sunDir = new THREE.Vector3();
+function updateSky(dt, focus) {
+  nightK += (nightTarget - nightK) * Math.min(1, dt * 0.8);
+  const now = new Date();
+  const sp = SunCalc.getPosition(now, geo.lat, geo.lon);
+  const DEG = Math.PI / 180; // this suncalc version returns degrees, azimuth measured from north
+  const alt = sp.altitude * DEG + (-0.35 - sp.altitude * DEG) * nightK; // "watch the sky" eases the real sun below the horizon
+  const az = sp.azimuth * DEG;
+  sunDir.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt)); // north = -z, east = +x
+  SU.sunPosition.value.copy(sunDir);
+  SU.turbidity.value = 3 + weather.cloud * 8;
+  SU.rayleigh.value = 1.2 + weather.cloud * 1.5;
+  const day = clamp01(alt / 0.25 + 0.15);
+  const dim = 1 - 0.65 * weather.cloud;
+  sun.intensity = 3.2 * day * dim;
+  sun.color.setHSL(0.09, 0.7 * (1 - day) + 0.2, 0.55 + 0.4 * day);
+  sun.position.copy(focus).addScaledVector(sunDir, 50);
+  sun.target.position.copy(focus);
+  const night = alt < -0.08;
+  // moon: real position and phase
+  const mp = SunCalc.getMoonPosition(now, geo.lat, geo.lon);
+  const ill = SunCalc.getMoonIllumination(now).fraction;
+  moon.intensity = night && mp.altitude > 0 ? 0.25 + 0.6 * ill : night ? 0.2 : 0;
+  moon.position.set(Math.sin(mp.azimuth * DEG), Math.max(0.3, Math.sin(mp.altitude * DEG)), -Math.cos(mp.azimuth * DEG)).multiplyScalar(50).add(focus);
+  hemi.intensity = 0.15 + 0.35 * day;
+  sky.visible = !night || !nightTex;
+  if (night && nightTex) {
+    scene.background = nightTex;
+    scene.backgroundIntensity = 0.5 * (1 - 0.6 * weather.cloud);
+    scene.environment = nightEnv;
+    scene.environmentIntensity = 0.25;
+  } else {
+    scene.background = null;
+    if (Math.abs(alt - lastEnvAlt) > 0.03 || !skyEnv) {
+      skyEnv?.dispose();
+      skyEnv = pmrem.fromScene(envScene).texture;
+      lastEnvAlt = alt;
+    }
+    scene.environment = skyEnv;
+    scene.environmentIntensity = 0.3 + 0.4 * day;
+  }
+  renderer.toneMappingExposure = night ? 0.8 : 0.28 + 0.2 * (1 - day);
+  const fogC = night ? new THREE.Color(0x0b1026) : new THREE.Color(0xd7c4b8).lerp(new THREE.Color(0xc4d3e2), day).multiplyScalar(0.6 + 0.4 * dim);
+  scene.fog.color.copy(fogC);
+  scene.fog.density = 0.006 + weather.cloud * 0.01 + (weather.rain ? 0.008 : 0) + (weather.fog ? 0.03 : 0);
+  windows.emissiveIntensity = night ? 2.2 : day < 0.5 ? 1 : 0.1;
+  homeLight.intensity = night ? 6 : 0;
+  lampLights.forEach((l) => (l.intensity = night ? 8 : 0));
+}
+
+// ---------- precipitation ----------
+let precip = null;
+function makePrecip() {
+  if (!weather.rain && !weather.snow) return;
+  const n = LOW ? 600 : 1500, pos = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = [rnd(-15, 15), rnd(0, 14), rnd(-15, 15)];
+    pos.set([x, y, z, x, y + (weather.snow ? 0.05 : 0.45), z], i * 6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  precip = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xcfd8e6, transparent: true, opacity: weather.snow ? 0.9 : 0.35 }));
+  precip.frustumCulled = false;
+  scene.add(precip);
+}
+function updatePrecip(dt, focus) {
+  if (!precip) return;
+  const p = precip.geometry.attributes.position.array, fall = (weather.snow ? 1.5 : 14) * dt;
+  for (let i = 0; i < p.length; i += 6) {
+    p[i + 1] -= fall;
+    p[i + 4] -= fall;
+    if (p[i + 1] < 0) {
+      const h = 14 + rnd(0, 2);
+      p[i + 4] += h;
+      p[i + 1] += h;
+    }
+  }
+  precip.geometry.attributes.position.needsUpdate = true;
+  precip.position.set(focus.x, 0, focus.z);
+}
+
+// ---------- textures and materials ----------
+const tl = new THREE.TextureLoader();
+function pbr(name, rx, ry, extra = {}) {
+  const t = (s, color) => {
+    const x = tl.load(`/3d/tex/${name}_${s}.jpg`);
+    x.wrapS = x.wrapT = THREE.RepeatWrapping;
+    x.repeat.set(rx, ry);
+    x.anisotropy = LOW ? 2 : 8;
+    if (color) x.colorSpace = THREE.SRGBColorSpace;
+    return x;
+  };
+  return new THREE.MeshStandardMaterial({ map: t('diff', true), normalMap: t('nor'), roughnessMap: t('rough'), ...extra });
+}
+const mat = {
+  grass: pbr("aerial_grass_rock", 80, 80, { color: 0xa9c08e }),
+  path: pbr('cobblestone_01', 1, 8),
+  pathX: pbr('cobblestone_01', 9, 1),
+  brick: pbr('brick_wall_02', 2.5, 1.2),
+  brickFront: pbr('brick_wall_02', 1, 1.2, { transparent: true }),
+  roof: pbr('clay_roof_tiles', 3, 1.5, { side: THREE.DoubleSide }),
+  wood: pbr('brown_planks_05', 2, 2),
+  metal: pbr('rusty_metal_02', 1, 1, { metalness: 0.6 }),
+  stone: pbr('cobblestone_01', 1, 1),
+};
+const windows = new THREE.MeshStandardMaterial({ color: 0x332211, emissive: 0xffb45e, emissiveIntensity: 0.1 });
+
+// ---------- world layout (metres) ----------
+const solids = []; // { x0, x1, z0, z1, top } boxes and { cx, cz, r, top } circles
+const addBox = (x0, x1, z0, z1, top) => solids.push({ x0, x1, z0, z1, top });
+const addCircle = (cx, cz, r, top = 99) => solids.push({ cx, cz, r, top });
+
+function mesh(geo, m, x, y, z, parent = scene) {
+  const o = new THREE.Mesh(geo, m);
+  o.position.set(x, y, z);
+  o.castShadow = o.receiveShadow = true;
+  parent.add(o);
+  return o;
+}
+
+const lawn = mesh(new THREE.PlaneGeometry(300, 300), mat.grass, 0, 0, 0);
+lawn.rotation.x = -Math.PI / 2;
+lawn.castShadow = false;
+const path1 = mesh(new THREE.PlaneGeometry(2.4, 27), mat.path, 0, 0.01, 9);
+const path2 = mesh(new THREE.PlaneGeometry(24, 2.4), mat.pathX, 0, 0.012, -4);
+const path3 = mesh(new THREE.PlaneGeometry(1.4, 2.2), mat.path, -11, 0.011, -5.6);
+[path1, path2, path3].forEach((p) => ((p.rotation.x = -Math.PI / 2), (p.castShadow = false)));
+const onPath = (x, z) => (Math.abs(x) < 2 && z > -6 && z < 23) || (Math.abs(z + 4) < 2 && Math.abs(x) < 13);
+
+// cottage you can walk into (door faces the camera, +z)
+const HOUSE = { x: -11, z: -9, w: 7, d: 6, h: 3 };
+const house = new THREE.Group();
+scene.add(house);
+{
+  const { x, z, w, d, h } = HOUSE, t = 0.25, x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
+  mesh(new THREE.BoxGeometry(w, h, t), mat.brick, x, h / 2, z0, house);
+  mesh(new THREE.BoxGeometry(t, h, d), mat.brick, x0, h / 2, z, house);
+  mesh(new THREE.BoxGeometry(t, h, d), mat.brick, x1, h / 2, z, house);
+  const side = (w - 1.4) / 2;
+  house.front = [
+    mesh(new THREE.BoxGeometry(side, h, t), mat.brickFront, x0 + side / 2, h / 2, z1, house),
+    mesh(new THREE.BoxGeometry(side, h, t), mat.brickFront, x1 - side / 2, h / 2, z1, house),
+    mesh(new THREE.BoxGeometry(1.4, h - 2.2, t), mat.brickFront, x, 2.2 + (h - 2.2) / 2, z1, house),
+  ];
+  mesh(new THREE.PlaneGeometry(0.9, 0.8), windows, x0 + side / 2, 1.6, z1 + 0.13, house);
+  mesh(new THREE.PlaneGeometry(0.9, 0.8), windows, x1 - side / 2, 1.6, z1 + 0.13, house);
+  mesh(new THREE.BoxGeometry(w, 0.08, d), mat.wood, x, 0.04, z, house).castShadow = false;
+  house.roof = new THREE.Group();
+  house.add(house.roof);
+  const slope = 0.62, half = d / 2 + 0.4, len = half / Math.cos(slope);
+  for (const s of [-1, 1]) {
+    const r = mesh(new THREE.BoxGeometry(w + 0.8, 0.12, len), mat.roof, x, h + Math.tan(slope) * half / 2, z + (s * half) / 2, house.roof);
+    r.rotation.x = s * slope;
+  }
+  const tri = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, Math.tan(slope) * d / 2)]);
+  for (const gx of [x0, x1]) {
+    const g = mesh(new THREE.ShapeGeometry(tri), mat.brick, gx, h, z, house.roof);
+    g.rotation.y = Math.PI / 2;
+    g.material = mat.brick.clone();
+    g.material.side = THREE.DoubleSide;
+  }
+  const W2 = 0.3;
+  addBox(x0 - W2, x1 + W2, z0 - W2, z0 + W2, h);
+  addBox(x0 - W2, x0 + W2, z0, z1, h);
+  addBox(x1 - W2, x1 + W2, z0, z1, h);
+  addBox(x0, x - 0.7, z1 - W2, z1 + W2, h);
+  addBox(x + 0.7, x1, z1 - W2, z1 + W2, h);
+}
+const homeLight = new THREE.PointLight(0xffb070, 0, 9, 1.6);
+homeLight.position.set(HOUSE.x, 2.4, HOUSE.z);
+scene.add(homeLight);
+const inHouse = (mx, mz) => Math.abs(mx - HOUSE.x) < HOUSE.w / 2 && Math.abs(mz - HOUSE.z) < HOUSE.d / 2 + 0.2;
+
+// playground: swings and a slide
+function bar(a, b, r, m) {
+  const len = a.distanceTo(b), o = mesh(new THREE.CylinderGeometry(r, r, len, 10), m, 0, 0, 0);
+  o.position.copy(a).add(b).multiplyScalar(0.5);
+  o.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
+  return o;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const swings = [];
+{
+  const px = 11, pz = -9, top = 2.6;
+  bar(V(px - 2.5, top, pz), V(px + 2.5, top, pz), 0.06, mat.metal);
+  for (const ex of [px - 2.5, px + 2.5]) {
+    bar(V(ex, 0, pz - 1), V(ex, top, pz), 0.05, mat.metal);
+    bar(V(ex, 0, pz + 1), V(ex, top, pz), 0.05, mat.metal);
+    addCircle(ex, pz - 0.9, 0.3);
+    addCircle(ex, pz + 0.9, 0.3);
+  }
+  for (const sx of [px - 1, px + 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx, top, pz);
+    scene.add(pivot);
+    for (const dx of [-0.28, 0.28]) mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.05, 6), mat.metal, dx, -1.02, 0, pivot);
+    mesh(new THREE.BoxGeometry(0.7, 0.05, 0.28), mat.wood, 0, -2.05, 0, pivot);
+    swings.push({ pivot, phase: Math.random() * 6 });
+  }
+  // slide: platform you can jump onto, metal chute down to the grass
+  const sx = 11, sz = -14.5, h = 1.6;
+  mesh(new THREE.BoxGeometry(1.2, 0.12, 1.2), mat.wood, sx, h, sz);
+  for (const [dx, dz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) bar(V(sx + dx, 0, sz + dz), V(sx + dx, h, sz + dz), 0.04, mat.metal);
+  const chute = mesh(new THREE.BoxGeometry(0.8, 0.06, 3.4), mat.metal, sx, h / 2 + 0.05, sz + 2.1);
+  chute.rotation.x = Math.atan2(h, 3.1);
+  addBox(sx - 0.6, sx + 0.6, sz - 0.6, sz + 0.6, h + 0.06);
+}
+
+// lookout tower: stone steps up to a wooden deck, no railing (falls hurt)
+{
+  const tx = 16, tz = 4;
+  const steps = [[tx - 3.2, tz + 2.2, 0.8], [tx - 3.2, tz + 0.6, 1.6], [tx - 3.2, tz - 1, 2.4], [tx - 1.6, tz - 1.8, 3.2], [tx, tz - 1.8, 4.0]];
+  for (const [x, z, top] of steps) {
+    mesh(new THREE.BoxGeometry(1.4, top, 1.4), mat.stone, x, top / 2, z);
+    addBox(x - 0.7, x + 0.7, z - 0.7, z + 0.7, top);
+  }
+  const deckTop = 4.7;
+  mesh(new THREE.BoxGeometry(2.6, 0.18, 2.6), mat.wood, tx + 0.2, deckTop - 0.09, tz + 0.4);
+  for (const [dx, dz] of [[-1.1, -0.9], [1.5, -0.9], [-1.1, 1.7], [1.5, 1.7]]) bar(V(tx + dx, 0, tz + dz), V(tx + dx, deckTop - 0.1, tz + dz), 0.07, mat.wood);
+  addBox(tx - 1.1, tx + 1.5, tz - 0.9, tz + 1.7, deckTop);
+}
+
+// ---------- Poly Haven models ----------
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const load = (n) => loader.loadAsync(`/3d/models/${n}.glb`).then((g) => g.scene).catch(() => null);
+function shadows(o, cast = true) {
+  o.traverse((c) => c.isMesh && ((c.castShadow = cast), (c.receiveShadow = true)));
+  return o;
+}
+function place(src, x, z, rot = 0, s = 1, y = 0) {
+  if (!src) return null;
+  const o = shadows(src.clone());
+  o.position.set(x, y, z);
+  o.rotation.y = rot;
+  o.scale.setScalar(s);
+  scene.add(o);
+  return o;
+}
+const T = (x, z, s = 1, r = Math.random() * 6.28) =>
+  new THREE.Matrix4().compose(V(x, 0, z), new THREE.Quaternion().setFromAxisAngle(UP, r), V(s, s, s));
+function instances(src, list, cast = true) {
+  if (!src || !list.length) return;
+  src.updateMatrixWorld(true);
+  src.traverse((o) => {
+    if (!o.isMesh) return;
+    const im = new THREE.InstancedMesh(o.geometry, o.material, list.length);
+    list.forEach((m, i) => im.setMatrixAt(i, m.clone().multiply(o.matrixWorld)));
+    im.castShadow = cast;
+    im.receiveShadow = true;
+    im.computeBoundingSphere();
+    scene.add(im);
+  });
+}
+const free = (x, z) => !onPath(x, z) && !(Math.abs(x - HOUSE.x) < 5.5 && Math.abs(z - HOUSE.z) < 5) && !(Math.abs(x - 11) < 4.5 && z < -5 && z > -17) && !(Math.abs(x - 15) < 4.5 && Math.abs(z - 4) < 4.5);
+function scatter(n, rMin, rMax) {
+  const out = [];
+  for (let k = 0; out.length < n && k < n * 20; k++) {
+    const a = rnd(0, 6.28), r = rnd(rMin, rMax), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (free(x, z)) out.push([x, z]);
+  }
+  return out;
+}
+
+const lampLights = [];
+const ready = (async () => {
+  const [tree, s1, s2, s3, s4, bench, table, lamp, lantern, pit, boulder, grass] = await Promise.all(
+    ['searsia_lucida', 'shrub_01', 'shrub_02', 'shrub_03', 'shrub_04', 'painted_wooden_bench', 'wooden_picnic_table', 'street_lamp_01', 'wooden_lantern_01', 'stone_fire_pit', 'boulder_01', 'grass_medium_01'].map(load),
+  );
+  const trees = [...scatter(16, 19, 30), [-17, 7], [5, -17], [-5, 15]];
+  instances(tree, trees.map(([x, z]) => T(x, z, rnd(1.6, 2.4))));
+  trees.forEach(([x, z]) => addCircle(x, z, 0.5));
+  [s1, s2, s3, s4].forEach((s) => instances(s, scatter(LOW ? 6 : 10, 5, 24).map(([x, z]) => T(x, z, rnd(0.9, 1.6))), !LOW));
+  instances(grass, scatter(LOW ? 220 : 700, 2, 34).map(([x, z]) => T(x, z, rnd(0.8, 1.4))), false);
+  for (const [x, z, s] of [[-19, -3, 1.4], [18, 15, 1.1], [8, 20, 1.6]]) {
+    place(boulder, x, z, rnd(0, 6), s);
+    addBox(x - 0.8 * s, x + 0.8 * s, z - 0.6 * s, z + 0.6 * s, 0.75 * s);
+  }
+  place(table, 5, 4, 0.4);
+  addBox(3.9, 6.1, 3.0, 5.0, 0.8);
+  place(lantern, 5, 4, 0, 1, 0.78);
+  place(lantern, HOUSE.x - 2.6, HOUSE.z - 2, 0.5);
+  place(pit, -5, 5);
+  addCircle(-5, 5, 0.75, 0.4);
+  place(bench, 2.6, 10, -Math.PI / 2);
+  place(bench, -2.6, 15, Math.PI / 2);
+  place(bench, HOUSE.x, HOUSE.z - 2.3, 0);
+  for (const [x, z] of [[1.9, 1], [-1.9, 9], [1.9, 18], [-8, -2.4], [8, -2.4]]) {
+    place(lamp, x, z, x > 0 ? Math.PI : 0);
+    addCircle(x, z, 0.2);
+    const l = new THREE.PointLight(0xffc27a, 0, 12, 1.8);
+    l.position.set(x, 3.2, z);
+    scene.add(l);
+    lampLights.push(l);
+  }
+  const hdr = new HDRLoader();
+  hdr.loadAsync('/3d/sky/qwantani_night_puresky.hdr').then((t) => {
+    t.mapping = THREE.EquirectangularReflectionMapping;
+    nightTex = t;
+    nightEnv = pmrem.fromEquirectangular(t).texture;
+  });
+})();
+loadRealSky();
+
+// ---------- people ----------
+function person(color) {
+  const g = new THREE.Group(), body = new THREE.Group();
+  const skin = new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.25 });
+  mesh(new THREE.CapsuleGeometry(0.3, 0.62, 8, 20), skin, 0, 0.62, 0, body);
+  const eye = new THREE.MeshStandardMaterial({ color: 0x2b2140, roughness: 0.3 });
+  for (const dx of [-0.1, 0.1]) mesh(new THREE.SphereGeometry(0.045, 12, 8), eye, dx, 0.92, 0.27, body).scale.set(1, 1.5, 0.6);
+  g.add(body);
+  scene.add(g);
+  return { g, body, yaw: 0, anim: null, t: 0, px: 0, pz: 0 };
+}
+const P = { me: person(0xff7a9c), them: person(0x7aa7ff) };
+
+// ---------- imagined items ----------
+const items = [];
+function emojiSprite(emoji) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.font = '100px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(emoji, 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true }));
+}
+
+// ---------- API used by main.js ----------
+export function addItem(it, pos) {
+  const s = emojiSprite(it.emoji);
+  const [x, z] = toM(pos.x, pos.y);
+  s.position.set(x, 0.6, z);
+  s.scale.setScalar(0.001);
+  scene.add(s);
+  items.push({ s, t: 0, x, z });
+}
+export function night(on) {
+  nightTarget = on ? 1 : 0;
+}
+export function screen(x, y, h = 0) {
+  const [mx, mz] = toM(x, y);
+  const v = V(mx, h, mz).project(camera);
+  return { x: ((v.x + 1) / 2) * vw, y: ((1 - v.y) / 2) * vh, hidden: v.z > 1 };
+}
+const ray = new THREE.Raycaster(), plane = new THREE.Plane(UP, 0), hit = new THREE.Vector3();
+export function pick(e) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, camera);
+  if (!ray.ray.intersectPlane(plane, hit)) return null;
+  const [x, y] = toL(hit.x, hit.z);
+  return { x, y };
+}
+// Tallest surface under (x,y) that you can stand on from height h (steps up to 0.45 m happen on their own).
+export function ground(x, y, h = 0) {
+  const [mx, mz] = toM(x, y);
+  let g = 0;
+  for (const s of solids) {
+    if (s.top > h + 0.45 || s.top > 50) continue;
+    const inside = s.r ? Math.hypot(mx - s.cx, mz - s.cz) < s.r : mx > s.x0 && mx < s.x1 && mz > s.z0 && mz < s.z1;
+    if (inside) g = Math.max(g, s.top);
+  }
+  return g;
+}
+export function blocked(x, y, h = 0) {
+  const [mx, mz] = toM(x, y), R = 0.3;
+  if (Math.abs(mx) > 34 || Math.abs(mz) > 34) return true;
+  for (const s of solids) {
+    if (s.top <= h + 0.45) continue;
+    if (s.r ? Math.hypot(mx - s.cx, mz - s.cz) < s.r + R : mx > s.x0 - R && mx < s.x1 + R && mz > s.z0 - R && mz < s.z1 + R) return true;
+  }
+  return false;
+}
+export function anim(who, kind) {
+  Object.assign(P[who], { anim: kind, t: 0 });
+}
+export const loaded = ready;
+
+const focus = new THREE.Vector3(), camGoal = new THREE.Vector3();
+let time = 0, frontFade = 1;
+export function update(me, them, showThem, dt) {
+  time += dt;
+  for (const [key, a] of [['me', me], ['them', them]]) {
+    const p = P[key], [x, z] = toM(a.x, a.y);
+    p.g.visible = key === 'me' || showThem;
+    const dx = x - p.px, dz = z - p.pz, moving = Math.hypot(dx, dz) > 0.002;
+    if (moving) p.yaw = Math.atan2(dx, dz);
+    let d = p.yaw - p.g.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    p.g.rotation.y += d * Math.min(1, dt * 12);
+    p.g.position.set(x, a.h || 0, z);
+    [p.px, p.pz] = [x, z];
+    // body animation: walk bob, hug squash, kiss lean, dance spin, fall over
+    p.t += dt;
+    let sy = 1, sx = 1, rx = 0, ry = 0, by = moving && !(a.h > 0.05) ? Math.abs(Math.sin(time * 14)) * 0.06 : 0;
+    if (p.anim === 'hug' && p.t < 0.9) [sx, sy] = [1 + 0.08 * Math.sin(p.t * 14), 1 - 0.08 * Math.sin(p.t * 14)];
+    else if (p.anim === 'kiss' && p.t < 0.9) rx = 0.25 * Math.sin((p.t / 0.9) * Math.PI);
+    else if (p.anim === 'dance' && p.t < 2) [ry, by] = [p.t * 9, Math.abs(Math.sin(p.t * 10)) * 0.15];
+    else if (p.anim === 'fall' && p.t < 1.4) rx = Math.PI / 2 * Math.min(1, Math.sin(Math.min(1, p.t / 1.4) * Math.PI) * 1.6);
+    else p.anim = null;
+    p.body.scale.set(sx, sy, sx);
+    p.body.rotation.set(rx, ry, 0);
+    p.body.position.y = by;
+  }
+  const mp = P.me.g.position;
+  focus.lerp(mp, Math.min(1, dt * 6));
+  const inside = inHouse(mp.x, mp.z);
+  camGoal.set(focus.x, focus.y + (inside ? 4.5 : 4.4), focus.z + (inside ? 4.2 : 7));
+  camera.position.lerp(camGoal, Math.min(1, dt * 4));
+  camera.lookAt(focus.x, focus.y + 1.1, focus.z);
+  house.roof.visible = !inside;
+  frontFade += ((inside ? 0.18 : 1) - frontFade) * Math.min(1, dt * 6);
+  mat.brickFront.opacity = frontFade;
+  mat.brickFront.depthWrite = frontFade > 0.9;
+  swings.forEach((s) => (s.pivot.rotation.x = Math.sin(time * 1.7 + s.phase) * 0.18));
+  for (const it of items) {
+    it.t += dt;
+    const k = Math.min(1, it.t / 0.5), back = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; // ease-out-back pop
+    it.s.scale.setScalar(1.1 * back);
+    it.s.position.y = 0.6 + Math.sin(time * 1.5 + it.x) * 0.05;
+  }
+  updateSky(dt, focus);
+  updatePrecip(dt, focus);
+  renderer.render(scene, camera);
+}
