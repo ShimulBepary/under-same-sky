@@ -737,6 +737,7 @@ function buildAnimal(kind, who) {
   }
   if (kind === 'fox' && foxGltf) {
     const m = cloneSkinned(foxGltf.scene);
+    m.traverse((o) => o.material && (o.material.userData.real = true)); // toon shading on the fox blacked out the whole screen: keep its own material
     const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
     m.scale.setScalar(0.75 / size.y); // about 75 cm tall at the ears
     m.traverse((o) => {
@@ -868,6 +869,7 @@ RAMP.needsUpdate = true;
 const TOON = new WeakMap(), glow = [], LEAF = new THREE.Color(0.55, 0.72, 0.5);
 function toToon(o) {
   let t = TOON.get(o);
+  if (o.userData.real) return o; // models that break under toon shading (the fox)
   if (t) return t;
   if (o.alphaTest > 0) { // leaf and grass cards: toon bands turn their back faces black, so they keep soft shading,
     o.color.multiply(LEAF); //  toned down once to match the brighter fill light
