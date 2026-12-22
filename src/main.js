@@ -1,4 +1,5 @@
 import Peer from 'peerjs';
+import { openRelay } from './relay.js';
 import { startSound, toggleMute, isMuted } from './sound.js';
 import { showMeetMap } from './meetmap.js';
 import { initGuide } from './guide.js';
@@ -444,6 +445,7 @@ $('#cards').textContent = `📮 ${JSON.parse(localStorage.getItem('samesky.postc
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 6 }, () => pick([...CODE_CHARS])).join('');
 const peerId = (c) => `samesky-v1-${c}`;
+const FORCE_RELAY = new URLSearchParams(location.search).get('relay') === '1';
 // STUN finds a direct route; TURN (from /api/turn) relays when phones sit behind mobile-data or strict NATs
 let ice;
 const iceConfig = () => (ice ??= Promise.race([
@@ -451,27 +453,79 @@ const iceConfig = () => (ice ??= Promise.race([
   new Promise((ok) => setTimeout(() => ok([]), 3000)),
 ]).catch(() => []).then((turn) => ({ config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }, ...turn] } })));
 
+// state.via: 'p2p' (direct WebRTC) or 'relay' (encrypted fallback through a public broker); the first one to work wins
 function send(m) {
-  if (state.conn?.open) state.conn.send(m);
+  if (state.via === 'relay') state.relay?.send(m);
+  else if (state.conn?.open) state.conn.send(m);
+}
+function together(via) {
+  if (state.via) return;
+  state.via = via;
+  if (!state.mode) begin('host'); // host waited in the lobby until now
+  them.el.hidden = false;
+  status('Together 💛');
+  say(them, 'Hi you 💛');
+  send({ t: 'hello', items: state.items, x: me.x, y: me.y, place: view?.whereAmI && { ...view.whereAmI(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+  send({ t: 'look', look: myLook });
+}
+function apart() {
+  state.via = null;
+  them.el.hidden = true;
+  state.holding = false;
+  status('Your person left. Share the code again to reconnect.');
+  endCall();
 }
 function wire(conn) {
   state.conn = conn;
-  setTimeout(() => conn.open || status("Couldn't reach your person. Try again, or both join the same Wi-Fi."), 20000);
-  conn.on('open', () => {
-    if (!state.mode) begin('host'); // host waited in the lobby until now
-    them.el.hidden = false;
-    status('Together 💛');
-    say(them, 'Hi you 💛');
-    send({ t: 'hello', items: state.items, x: me.x, y: me.y, place: view?.whereAmI && { ...view.whereAmI(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
-    send({ t: 'look', look: myLook });
-  });
-  conn.on('data', onData);
-  conn.on('close', () => {
-    them.el.hidden = true;
-    state.holding = false;
-    status('Your person left. Share the code again to reconnect.');
-    endCall();
-  });
+  setTimeout(() => conn.open || state.via || status("Couldn't reach your person. Check the code and try again."), 30000);
+  conn.on('open', () => (state.via === 'relay' || state.noP2P ? conn.close() : together('p2p')));
+  conn.on('data', (m) => state.via === 'p2p' && conn === state.conn && onData(m));
+  conn.on('close', () => state.via === 'p2p' && conn === state.conn && apart());
+}
+// relay: the guest knocks, the host answers; each side locks onto the first partner id it hears.
+// Once the guest falls back it drops its direct attempt, so both players always end up on the same channel.
+let relayRole = null;
+async function startRelay(code, role) {
+  if (relayRole) return;
+  relayRole = role;
+  let partner = null, seen = 0, bye = null;
+  const t0 = performance.now();
+  if (role === 'guest') {
+    state.noP2P = true;
+    if (state.conn && !state.conn.open) state.conn.close();
+    status('Connecting through the relay…');
+  }
+  const drop = () => ((partner = null), state.via === 'relay' && apart());
+  try {
+    state.relay = await openRelay(code, (m, from) => {
+      if (!m || typeof m !== 'object' || (partner && from !== partner)) return;
+      seen = performance.now();
+      if (role === 'host' && m.t === 'knock') {
+        if (state.via === 'p2p') return;
+        partner = from;
+        state.relay.send({ t: 'welcome' }); // also re-sent when a dropped guest comes back
+        return together('relay');
+      }
+      if (role === 'guest' && m.t === 'welcome') return state.via !== 'p2p' && ((partner = from), together('relay'));
+      if (m.t === 'bye') return drop();
+      if (state.via === 'relay' && partner) onData(m);
+    });
+  } catch {
+    return status('This browser can’t use the relay. Try Chrome or Safari.'); // no WebCrypto
+  }
+  const sealBye = () => state.relay.prepare({ t: 'bye' }).then((b) => (bye = b));
+  sealBye();
+  setInterval(sealBye, 30000); // a fresh number each time, so an old goodbye can't mute a player who came back
+  addEventListener('pagehide', () => bye && state.via === 'relay' && state.relay.sendRaw(bye));
+  setInterval(() => {
+    if (state.via === 'relay') {
+      state.relay.send({ t: 'hb' }); // timers keep running in a background tab; the game loop doesn't
+      if (performance.now() - seen > 45000) drop();
+    } else if (role === 'guest') {
+      state.relay.send({ t: 'knock' });
+      if (performance.now() - t0 > 20000 && !state.relay.ready()) status('Can’t reach the relay yet. Still trying…');
+    }
+  }, 2000);
 }
 function onData(m) {
   if (!m || typeof m !== 'object') return;
@@ -493,7 +547,7 @@ function onData(m) {
     if (typeof m.say === 'string') toast(m.say.slice(0, 160));
   } else if (m.t === 'hello') {
     if (!state.items.length) addItems(sanitizeItems(m.items, 100));
-    if (Number.isFinite(m.x)) [them.x, them.y] = [m.x, m.y];
+    if (Number.isFinite(m.x) && Number.isFinite(m.y)) [them.x, them.y] = [m.x, m.y];
     guide?.share(); // a guest who joins late gets the current card
     if (m.place) state.themPlace = { city: String(m.place.city || '').slice(0, 40), tz: String(m.place.tz || '').slice(0, 40) };
     if (m.place && view?.whereAmI) showMeetMap(view.whereAmI(), { lat: +m.place.lat, lon: +m.place.lon, city: m.place.city, country: m.place.country });
@@ -512,6 +566,7 @@ async function host() {
   peer.on('open', () => {
     const link = `${location.origin}${location.pathname}?room=${code}`;
     status(`Room ${code} · waiting for your person`);
+    startRelay(code, 'host'); // listens for a guest whose direct connection fails
     if ($('#room-code')) {
       $('#room-code').textContent = code;
       $('#copy-link').onclick = () => navigator.clipboard?.writeText(link).then(() => toast('Invite link copied'));
@@ -532,10 +587,16 @@ async function join(code) {
   status(`Joining ${code}…`);
   const peer = (state.peer = new Peer(await iceConfig()));
   peer.on('call', onCall);
-  peer.on('open', () => wire(peer.connect(peerId(code), { reliable: true })));
+  // ?relay=1 skips the direct try, for testing the fallback
+  let fallback;
+  peer.on('open', () => {
+    if (FORCE_RELAY) return startRelay(code, 'guest');
+    wire(peer.connect(peerId(code), { reliable: true }));
+    fallback = setTimeout(() => state.via || startRelay(code, 'guest'), 7000);
+  });
   peer.on('error', (e) => {
-    status('');
-    toast(e.type === 'peer-unavailable' ? 'No room with that code. Check it and try again.' : `Connection problem (${e.type}).`);
+    if (e.type === 'peer-unavailable') return clearTimeout(fallback), status(''), toast('No room with that code. Check it and try again.');
+    if (!state.via) startRelay(code, 'guest'); // signalling trouble: the relay may still get through
   });
 }
 
@@ -562,7 +623,7 @@ $('#chat-form')?.addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('#chat-msg').value.trim().slice(0, 200);
   if (!text || !state.mode) return;
-  if (state.mode !== 'solo' && !state.conn?.open) return toast('Your person is not here yet');
+  if (state.mode !== 'solo' && !state.via) return toast('Your person is not here yet');
   $('#chat-msg').value = '';
   addChat('me', text);
   log('chatted');
@@ -619,6 +680,7 @@ function onCall(call) {
 $('#call-btn')?.addEventListener('click', async () => {
   if (state.mode === 'solo') return toast('Voice calls work with your person in a live room');
   if (voice.call) return send({ t: 'hangup' }), endCall('Call ended');
+  if (state.via === 'relay') return toast('Voice calls need a direct connection, and yours is going through the relay');
   if (!state.conn?.open || !state.peer) return toast('Your person is not here yet');
   if (voice.asking) return; // mic prompt already open
   const inc = voice.incoming, attempt = ++voice.attempt;
@@ -825,7 +887,7 @@ function frame(now) {
       if (state.apart > 12 && !state.warned) (state.warned = true), toast('You miss your person. Hearts drain while you are apart.');
       if (d < NEAR * 2) state.warned = false;
     }
-    if ((sendT += dt) > 0.066) (sendT = 0), send({ t: 'pos', x: Math.round(me.x), y: Math.round(me.y), h: +me.h.toFixed(2) });
+    if ((sendT += dt) > (state.via === 'relay' ? 0.15 : 0.066)) (sendT = 0), send({ t: 'pos', x: Math.round(me.x), y: Math.round(me.y), h: +me.h.toFixed(2) });
   }
   for (const a of [me, them]) {
     const moved = Math.abs(a.x - (a.px ?? a.x)) + Math.abs(a.y - (a.py ?? a.y)) > 0.5;
