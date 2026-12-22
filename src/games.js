@@ -8,7 +8,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const SIGN = { x: -3.5, z: -1.2 }; // the games signpost, by the path crossing
 export const POND = { x: -13, z: 13, r: 4.5 };
 export const FISH = { x: -7.6, z: 13 }; // fishing spot on the pond's east bank
-export const SUNSET = { x: -25, z: 2 }; // bench on the west edge, facing where the sun goes down
+export const SUNSET = { x: -21.5, z: 2 }; // bench on the west edge, facing where the sun goes down
 export const SWING = { x: 11, z: -9 }; // swing set (seats at x 10 and 12)
 export const SLIDE = { x: 11, z: -14.5, top: 1.66 }; // slide platform; the chute runs toward +z
 const SEAT = 10;
@@ -260,19 +260,20 @@ export function init(c) {
   // ---------- sunset bench: sit together ----------
   function sunsetStart(seat) {
     Object.assign(g, { mode: 'sunset', sat: false, t: 0, seat });
-    [me.x, me.y, me.tx, me.ty] = [Lm(SUNSET.x + 1), Lm(SUNSET.z + seat), Lm(SUNSET.x), Lm(SUNSET.z + seat)];
-    if (state.mode === 'solo') [them.x, them.y, them.tx, them.ty] = [Lm(SUNSET.x + 1), Lm(SUNSET.z + 0.45), Lm(SUNSET.x), Lm(SUNSET.z + 0.45)];
+    [me.x, me.y, me.tx, me.vx, me.vy] = [Lm(SUNSET.x), Lm(SUNSET.z + seat), null, 0, 0]; // straight onto the seat
+    if (state.mode === 'solo') [them.x, them.y, them.tx] = [Lm(SUNSET.x), Lm(SUNSET.z + 0.45), null];
     render();
   }
   function sunsetTick(real) {
-    if (me.tx == null && !g.sat) {
+    if ((g.t += real) < 0.15) return; // let the teleport settle before sitting
+    if (!g.sat) {
       g.sat = true;
-      view.anim('me', 'sit');
-      if (state.mode === 'solo') view.anim('them', 'sit');
       heart(10, 'watching the sunset together');
       log('sat together at sunset');
     }
-    if (g.sat && state.mode === 'solo' && them.tx == null) view.anim('them', 'sit');
+    const still = Math.hypot(me.vx || 0, me.vy || 0) < 1;
+    if (still) (view.face?.('me', -Math.PI / 2), view.anim('me', 'sit')); // face west, toward the sunset
+    if (state.mode === 'solo') (view.face?.('them', -Math.PI / 2), view.anim('them', 'sit'));
     if (g.sat && Math.hypot(me.x - Lm(SUNSET.x), me.y - Lm(SUNSET.z + g.seat)) > 12) end(); // walked off the bench
   }
   function end(say = true) {

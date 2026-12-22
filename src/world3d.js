@@ -541,8 +541,11 @@ function instTree(list, cast) {
   for (const o of [tm, cm]) Object.assign(o, { castShadow: cast, receiveShadow: true }), o.computeBoundingSphere(), scene.add(o);
   if (cast) inkOf(cm, 0.03, 0.06);
 }
+// places that must stay open: pond and its fishing bank, the sunset bench, the games sign
+const CLEAR = [[-13, 13, 8], [-21.5, 2, 4], [-3.5, -1.2, 2.5]];
+const clear = ([x, z]) => CLEAR.every(([cx, cz, r]) => Math.hypot(x - cx, z - cz) > r);
 async function paintedNature(bushModel) {
-  const trees = [...scatter(LOW ? 14 : 22, 12, 29), [-17, 7], [5, -17], [-5, 15], [-22, -14], [22, 10], [-8, 22]];
+  const trees = [...scatter(LOW ? 14 : 22, 12, 29), [-17, 7], [5, -17], [-5, 15], [-22, -14], [22, 10], [-8, 22]].filter(clear);
   instTree(trees.map(([x, z]) => T(x, z, rnd(1.05, 1.45))), true);
   trees.forEach(([x, z]) => addCircle(x, z, 0.45));
   const far = [];
@@ -556,7 +559,7 @@ async function paintedNature(bushModel) {
   scene.add(hg);
   inkOf(hg, 0.02, 0.05);
   const bush = new THREE.InstancedMesh(paintLeaves(mergeGeometries([clump(0.5, 0, 0, 0), clump(0.36, 0.38, 0.1, 0.12), clump(0.34, -0.36, 0.08, -0.1), clump(0.3, 0.05, 0.32, -0.25)]), -0.4, 0.6), leafMat(0x6cc456, 0.04), LOW ? 14 : 26);
-  scatter(bush.count, 4, 26).forEach(([x, z], i) => bush.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.3, z), new THREE.Quaternion(), V(rnd(0.9, 1.5), rnd(0.7, 1), rnd(0.9, 1.5)))));
+  scatter(bush.count * 2, 4, 26).filter(clear).slice(0, bush.count).forEach(([x, z], i) => bush.setMatrixAt(i, new THREE.Matrix4().compose(V(x, 0.3, z), new THREE.Quaternion(), V(rnd(0.9, 1.5), rnd(0.7, 1), rnd(0.9, 1.5)))));
   Object.assign(bush, { castShadow: !LOW, receiveShadow: true });
   scene.add(bush);
   inkOf(bush, 0.04, 0.035);
@@ -870,6 +873,7 @@ export function swingPush(i) {
   if (s.amp < 0.03) s.ph = 0; // a first push starts it moving forward
   s.amp = Math.min(0.85, s.amp + 0.2);
 }
+export const face = (who, yaw) => P[who] && ((P[who].yaw = yaw), (P[who].g.rotation.y = yaw));
 export function anim(who, kind) {
   Object.assign(P[who], { anim: kind, t: 0 });
 }
