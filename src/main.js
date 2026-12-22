@@ -66,6 +66,7 @@ function addItem(it, pop = true) {
   el.className = 'item';
   const e = document.createElement('span');
   if (pop) e.className = 'pop';
+  e.style.setProperty('--d', `${-rand(0, 4)}s`);
   e.textContent = it.emoji;
   el.append(e);
   el.title = it.name;
@@ -347,8 +348,11 @@ $('#join').addEventListener('submit', (e) => {
   join(code);
 });
 $('#code').addEventListener('input', () => ($('#start-error').textContent = ''));
-const roomParam = new URLSearchParams(location.search).get('room');
+const params = new URLSearchParams(location.search);
+const roomParam = params.get('room');
 if (roomParam) $('#code').value = roomParam.toUpperCase().slice(0, 6);
+else if (params.get('start') === 'solo') begin('solo');
+else if (params.get('start') === 'invite') (begin('host'), host());
 
 // ---------- loop ----------
 let last = performance.now(), sendT = 0;
@@ -372,7 +376,10 @@ function frame(now) {
     if ((sendT += dt) > 0.066) (sendT = 0), send({ t: 'pos', x: Math.round(me.x), y: Math.round(me.y) });
   }
   for (const a of [me, them]) {
-    a.el.style.transform = `translate(${a.x}px, ${a.y}px)`;
+    const moved = Math.abs(a.x - (a.px ?? a.x)) + Math.abs(a.y - (a.py ?? a.y)) > 0.5;
+    if (moved !== a.walking) a.el.classList.toggle('walking', (a.walking = moved));
+    [a.px, a.py] = [a.x, a.y];
+    a.el.style.transform = `translate3d(${a.x}px, ${a.y}px, 0)`;
     a.el.style.zIndex = Math.round(a.y);
   }
   const hl = $('#handline');

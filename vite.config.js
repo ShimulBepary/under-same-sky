@@ -4,6 +4,7 @@ import { defineConfig, loadEnv } from 'vite';
 export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ''));
   return {
+    build: { rollupOptions: { input: { main: 'index.html', play: 'play.html' } } },
     plugins: [
       {
         name: 'local-api',

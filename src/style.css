@@ -28,21 +28,22 @@ button:disabled { opacity: 0.6; cursor: wait; }
 
 #stage { position: relative; overflow: hidden; touch-action: none; }
 #world { position: absolute; left: 0; top: 0; width: 1000px; height: 640px; transform-origin: 0 0; border-radius: 18px; overflow: hidden; }
-.sky { position: absolute; inset: 0 0 55% 0; background: linear-gradient(var(--sky1), var(--sky2)); transition: background 1.2s; }
-.ground { position: absolute; inset: 45% 0 0 0; background: radial-gradient(120% 80% at 50% 0%, #b6e7a0, var(--grass) 60%, #7cc46e); transition: filter 1.2s; }
-.lake { position: absolute; left: 62%; top: 66%; width: 300px; height: 120px; border-radius: 50%; background: radial-gradient(#a9e0ff, #64b6ea); box-shadow: inset 0 6px 16px #0002; z-index: 1; transition: filter 1.2s; }
+.sky { position: absolute; inset: 0 0 55% 0; background: linear-gradient(var(--sky1), var(--sky2)); }
+.sky::before { content: ''; position: absolute; inset: 0; background: linear-gradient(#0b1033, #3a2a6b); opacity: 0; transition: opacity 3s ease-in-out; }
+.ground { position: absolute; inset: 45% 0 0 0; background: radial-gradient(120% 80% at 50% 0%, #b6e7a0, var(--grass) 60%, #7cc46e); }
+.lake { position: absolute; left: 62%; top: 66%; width: 300px; height: 120px; border-radius: 50%; background: radial-gradient(#a9e0ff, #64b6ea); box-shadow: inset 0 6px 16px #0002; z-index: 1; }
+.dusk { position: absolute; inset: 45% 0 0 0; background: #160f3acc; opacity: 0; transition: opacity 3s ease-in-out; z-index: 2; pointer-events: none; }
 .sun { position: absolute; left: 12%; top: 30%; width: 70px; height: 70px; border-radius: 50%; background: #ffe7a3; box-shadow: 0 0 60px #fff3; transition: opacity 1s, transform 1.2s; }
 .moon { position: absolute; right: 14%; top: 18%; width: 54px; height: 54px; border-radius: 50%; background: #fff7d6; box-shadow: -10px 4px 0 0 #e9dfb5 inset; opacity: 0; transition: opacity 1.2s; }
-#stars { position: absolute; inset: 0; opacity: 0; transition: opacity 1.5s; }
+#stars { position: absolute; inset: 0; opacity: 0; transition: opacity 1.5s ease-in-out 1.5s; }
 #stars i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 2.4s ease-in-out infinite; }
-.night .sky { background: linear-gradient(#0b1033, #3a2a6b); }
-.night .ground, .night .lake { filter: brightness(0.45) saturate(0.8) hue-rotate(15deg); }
+.night .sky::before, .night .dusk, .night .moon, .night #stars { opacity: 1; }
 .night .sun { opacity: 0; transform: translateY(80px); }
-.night .moon, .night #stars { opacity: 1; }
+.sun { transition: opacity 2s, transform 3s ease-in-out; }
 
 .item { position: absolute; left: 0; top: 0; font-size: 46px; line-height: 1; margin: -46px 0 0 -23px; filter: drop-shadow(0 6px 3px #0003); user-select: none; }
-.item span { display: block; }
-.item .pop { animation: pop 0.6s cubic-bezier(.2,1.6,.4,1) both; transform-origin: 50% 100%; }
+.item span { display: block; transform-origin: 50% 100%; animation: sway 4s ease-in-out infinite; animation-delay: var(--d, 0s); }
+.item .pop { animation: pop 0.45s cubic-bezier(.34,1.56,.64,1) both, sway 4s ease-in-out 0.45s infinite; }
 
 .avatar { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .avatar .body { position: absolute; left: -22px; top: -54px; width: 44px; height: 50px; border-radius: 22px 22px 16px 16px; background: var(--rose); box-shadow: inset -6px -6px 0 #0002, 0 8px 6px -4px #0004; display: flex; gap: 8px; justify-content: center; padding-top: 16px; transition: transform 0.25s; }
@@ -50,8 +51,10 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .avatar .body i { width: 6px; height: 8px; border-radius: 3px; background: var(--ink); }
 .avatar .label { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #0008; }
 .bubble { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); background: #fff; color: var(--ink); padding: 6px 10px; border-radius: 12px; font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 10px #0002; }
-.avatar.hug .body { transform: scale(1.12, 0.92); }
-.avatar.kiss .body { transform: rotate(-8deg) scale(1.05); }
+.avatar { will-change: transform; }
+.avatar.walking .body { animation: bob 0.28s ease-in-out infinite alternate; }
+.avatar.hug .body { animation: squash 0.45s cubic-bezier(.34,1.56,.64,1) 2; }
+.avatar.kiss .body { transform: rotate(-8deg) scale(1.05); transition: transform 0.2s cubic-bezier(.23,1,.32,1); }
 .avatar.dance .body { animation: dance 0.4s ease-in-out 5 alternate; }
 #handline { position: absolute; left: 0; top: 0; height: 4px; border-radius: 2px; background: #fff; transform-origin: 0 50%; box-shadow: 0 0 8px #ff7a9c; }
 .float { position: absolute; font-size: 30px; pointer-events: none; animation: rise 1.6s ease-out both; }
@@ -81,6 +84,11 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); background: #fff; padding: 10px 16px; border-radius: 999px; font-weight: 700; box-shadow: 0 8px 24px #0004; z-index: 6000; max-width: 90vw; text-align: center; }
 
 @keyframes pop { from { transform: scale(0); opacity: 0; } }
+@keyframes sway { 50% { transform: scaleY(1.04) rotate(1deg); } }
+@keyframes bob { to { transform: translateY(-4px); } }
+@keyframes squash { 30% { transform: scale(1.08, 0.92); } 65% { transform: scale(0.97, 1.04); } }
+@keyframes rise-in { from { transform: translateY(40px) rotate(-2deg); opacity: 0; } }
+.postcard { animation: rise-in 0.7s cubic-bezier(.23,1,.32,1) both; }
 @keyframes rise { from { transform: translateY(0) scale(0.6); opacity: 0; } 20% { opacity: 1; transform: translateY(-20px) scale(1.1); } to { transform: translateY(-110px) scale(1); opacity: 0; } }
 @keyframes dance { to { transform: translateY(-14px) rotate(10deg); } }
 @keyframes twinkle { 50% { opacity: 0.3; } }
