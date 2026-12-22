@@ -240,8 +240,8 @@ const SHOTS = {
   // them, alone at night in the park under the lamps (the right half of the opening)
   async them_park(g) {
     await pre(g, () => { put('me', 40, 40); put('them', 0.9, 6.5); window.__pin = true; deepNight(); __ss.view.face?.('them', 0); });
-    await g.ev(() => cam({ p0: [0.9, 1.35, 10.2], p1: [0.9, 1.3, 9.2], l0: [0.9, 1.15, 6.5], dur: 6, fov: 40 }));
-    return 6;
+    await g.ev(() => cam({ p0: [0.9, 1.35, 10.6], p1: [0.9, 1.3, 8.9], l0: [0.9, 1.15, 6.5], dur: 18, fov: 40 }));
+    return 18; // long enough for the story film's 16.5 s split
   },
   async night_wide(g) {
     await pre(g, () => { put('me', 0.2, 9); put('them', 0.9, 9); window.__pin = true; deepNight(); });

@@ -55,7 +55,7 @@ fx('sparkle', 47.2, 0.3)                 # the flower is given
 fx('pop', 58.7, 0.2)                     # the Sky guide card
 fx('chime', END_CARD + 0.6, 0.3)         # the name
 
-sf.write('assets/mix-raw.wav', (out / np.abs(out).max() * 0.8).T, SR)
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', 'assets/mix-raw.wav', '-af',
-                'loudnorm=I=-15:TP=-1.5:LRA=11', '-ar', '48000', 'assets/mix.wav'], check=True)
+sf.write('assets/mix-story-raw.wav', (out / np.abs(out).max() * 0.8).T, SR)
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', 'assets/mix-story-raw.wav', '-af',
+                'loudnorm=I=-15:TP=-1.5:LRA=11', '-ar', '48000', 'assets/mix-story.wav'], check=True)
 print('ok')

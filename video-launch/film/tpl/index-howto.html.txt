@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>Under Same Sky · how to play</title>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+@font-face { font-family: Fraunces; font-weight: 100 900; src: url(assets/fonts/fraunces.woff2) format("woff2"); }
+@font-face { font-family: Fraunces; font-style: italic; font-weight: 100 900; src: url(assets/fonts/fraunces-italic.woff2) format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 200 1000; src: url(assets/fonts/nunito.woff2) format("woff2"); }
+:root { --night: #1d1630; --star: #fff3d6; --rose: #ff7a9c; --muted: #c9bfdc; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--night); }
+#root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--night); }
+video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; object-fit: cover; }
+.half { position: absolute; top: 0; width: 960px; height: 1080px; overflow: hidden; }
+.half video { left: -480px; }
+#hl { left: 0; } #hr { left: 960px; }
+.tag { position: absolute; top: 120px; padding: 14px 26px; border-radius: 999px; background: rgba(29, 22, 48, .62); font: 800 40px/1 Nunito, sans-serif; color: var(--star); letter-spacing: .02em; }
+#tagL { left: 136px; } #tagR { left: 1056px; }
+#divider { position: absolute; left: 957px; top: 0; width: 6px; height: 1080px; background: var(--star); opacity: .9; }
+#shade { position: absolute; left: 0; right: 0; bottom: 0; height: 420px; background: linear-gradient(to top, rgba(18, 12, 32, .62), rgba(18, 12, 32, 0)); }
+.cap { position: absolute; left: 192px; width: 1536px; bottom: 120px; text-align: center; font: 560 66px/1.16 Fraunces, serif; letter-spacing: -.01em; color: var(--star); text-shadow: 0 2px 24px rgba(16, 10, 30, .75); opacity: 0; }
+.cap.big { bottom: auto; top: 400px; font-size: 104px; }
+#end { position: absolute; inset: 0; background: var(--night); opacity: 0; }
+#end .mark { position: absolute; left: 0; right: 0; top: 352px; text-align: center; font: 700 148px/1 Fraunces, serif; color: var(--star); letter-spacing: -.02em; }
+#end .url { position: absolute; left: 0; right: 0; top: 560px; text-align: center; font: 800 60px/1 Nunito, sans-serif; color: var(--rose); }
+#end .small { position: absolute; left: 0; right: 0; top: 668px; text-align: center; font: 700 44px/1 Nunito, sans-serif; color: var(--muted); }
+.label { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; top: 72px; padding: 12px 24px; border-radius: 999px; background: rgba(29, 22, 48, .7); font: 800 36px/1 Nunito, sans-serif; color: var(--star); letter-spacing: .02em; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="90" data-width="1920" data-height="1080">
+  <div id="hl" class="half"><video id="v1a" class="clip" data-layout-allow-overflow src="assets/clips/you_morning.mp4" data-start="0" data-duration="4.60" data-media-start="0.3" data-track-index="2" muted playsinline></video></div>
+  <div id="hr" class="half"><video id="v1b" class="clip" data-layout-allow-overflow src="assets/clips/them_park.mp4" data-start="0" data-duration="4.60" data-media-start="0.3" data-track-index="4" muted playsinline></video></div>
+  <div id="tagL" class="tag clip" data-start="0" data-duration="4.60" data-track-index="5">You</div>
+  <div id="tagR" class="tag clip" data-start="0" data-duration="4.60" data-track-index="6">Them, far away</div>
+  <div id="divider" class="clip" data-start="0" data-duration="4.60" data-track-index="7"></div>
+  <video id="v2" class="clip" src="assets/clips/how_maker.mp4" data-start="4.60" data-duration="3.99" data-media-start="0.4" data-track-index="0" muted playsinline></video>
+  <video id="v3" class="clip" src="assets/clips/lobby_zoom.mp4" data-start="8.59" data-duration="4.90" data-media-start="0" data-track-index="0" muted playsinline></video>
+  <video id="v4" class="clip" src="assets/clips/approach_hug.mp4" data-start="13.49" data-duration="3.60" data-media-start="4.0" data-track-index="0" muted playsinline></video>
+  <video id="v5" class="clip" src="assets/clips/how_kiss_dance.mp4" data-start="17.09" data-duration="2.85" data-media-start="1.0" data-track-index="0" muted playsinline></video>
+  <video id="v6" class="clip" src="assets/clips/hold_walk.mp4" data-start="19.94" data-duration="2.60" data-media-start="0.3" data-track-index="0" muted playsinline></video>
+  <video id="v7" class="clip" src="assets/clips/how_kiss_dance.mp4" data-start="22.54" data-duration="2.65" data-media-start="4.4" data-track-index="0" muted playsinline></video>
+  <video id="v8" class="clip" src="assets/clips/how_chat.mp4" data-start="25.19" data-duration="4.04" data-media-start="0.6" data-track-index="0" muted playsinline></video>
+  <video id="v9" class="clip" src="assets/clips/how_imagine.mp4" data-start="29.23" data-duration="6.26" data-media-start="0.2" data-track-index="0" muted playsinline></video>
+  <video id="v10" class="clip" src="assets/clips/how_hide.mp4" data-start="35.49" data-duration="5.00" data-media-start="0.4" data-track-index="0" muted playsinline></video>
+  <video id="v11" class="clip" src="assets/clips/how_hide_found.mp4" data-start="40.49" data-duration="3.85" data-media-start="1.0" data-track-index="0" muted playsinline></video>
+  <video id="v12" class="clip" src="assets/clips/how_animals.mp4" data-start="44.35" data-duration="4.92" data-media-start="2.4" data-track-index="0" muted playsinline></video>
+  <video id="v13" class="clip" src="assets/clips/how_swing.mp4" data-start="49.27" data-duration="4.85" data-media-start="1.2" data-track-index="0" muted playsinline></video>
+  <video id="v14" class="clip" src="assets/clips/how_slide.mp4" data-start="54.12" data-duration="3.72" data-media-start="2.0" data-track-index="0" muted playsinline></video>
+  <video id="v15" class="clip" src="assets/clips/fishing.mp4" data-start="57.84" data-duration="4.25" data-media-start="1.0" data-track-index="0" muted playsinline></video>
+  <video id="v16" class="clip" src="assets/clips/flower.mp4" data-start="62.09" data-duration="3.85" data-media-start="2.6" data-track-index="0" muted playsinline></video>
+  <video id="v17" class="clip" src="assets/clips/guide_bench.mp4" data-start="65.94" data-duration="4.52" data-media-start="1.5" data-track-index="0" muted playsinline></video>
+  <video id="v18" class="clip" src="assets/clips/rain_together.mp4" data-start="70.46" data-duration="5.33" data-media-start="0.5" data-track-index="0" muted playsinline></video>
+  <video id="v19" class="clip" src="assets/clips/lie_stars.mp4" data-start="75.80" data-duration="5.45" data-media-start="0.5" data-track-index="0" muted playsinline></video>
+  <video id="v20" class="clip" src="assets/clips/postcard_zoom.mp4" data-start="81.25" data-duration="3.25" data-media-start="4.0" data-track-index="0" muted playsinline></video>
+  <div id="end" class="clip" data-start="84.50" data-duration="5.50" data-track-index="10"><p class="mark">Under Same Sky</p><p class="url">undersamesky.dev</p><p class="small">Runs in your browser. No sign-up.</p></div>
+  <div id="shade" class="clip" data-start="0" data-duration="84.50" data-track-index="7"></div>
+  <div id="tl02" class="label clip" data-start="4.60" data-duration="3.99" data-track-index="8">Make your character</div>
+  <div id="tl03" class="label clip" data-start="8.59" data-duration="4.90" data-track-index="8">Room code</div>
+  <div id="tl04" class="label clip" data-start="13.49" data-duration="6.45" data-track-index="8">Hug · Kiss</div>
+  <div id="tl05" class="label clip" data-start="19.94" data-duration="5.25" data-track-index="8">Hold hands · Dance</div>
+  <div id="tl06" class="label clip" data-start="25.19" data-duration="4.04" data-track-index="8">Chat</div>
+  <div id="tl07" class="label clip" data-start="29.23" data-duration="6.26" data-track-index="8">Imagine</div>
+  <div id="tl08" class="label clip" data-start="35.49" data-duration="8.85" data-track-index="8">Hide and seek</div>
+  <div id="tl09" class="label clip" data-start="44.35" data-duration="4.92" data-track-index="8">Us as animals</div>
+  <div id="tl10" class="label clip" data-start="49.27" data-duration="4.85" data-track-index="8">Swings</div>
+  <div id="tl11" class="label clip" data-start="54.12" data-duration="3.72" data-track-index="8">Slide</div>
+  <div id="tl12" class="label clip" data-start="57.84" data-duration="4.25" data-track-index="8">Fishing</div>
+  <div id="tl13" class="label clip" data-start="62.09" data-duration="3.85" data-track-index="8">Give a flower</div>
+  <div id="tl15" class="label clip" data-start="70.46" data-duration="5.33" data-track-index="8">Real weather</div>
+  <div id="tl16" class="label clip" data-start="75.80" data-duration="5.45" data-track-index="8">Stargazing</div>
+  <div id="tl17" class="label clip" data-start="81.25" data-duration="3.25" data-track-index="8">Postcard</div>
+  <p id="cl01" class="cap clip" data-start="0.35" data-duration="2.79" data-track-index="9">Living far from your person? Here's a park you can share.</p>
+  <p id="cl02" class="cap clip" data-start="4.95" data-duration="3.08" data-track-index="9">Make your character,</p>
+  <p id="cl03" class="cap clip" data-start="8.94" data-duration="4.00" data-track-index="9">and send them the room code. No sign-up.</p>
+  <p id="cl04" class="cap clip" data-start="13.84" data-duration="2.49" data-track-index="9">Walk up to them for a hug, or a kiss.</p>
+  <p id="cl05" class="cap clip" data-start="20.29" data-duration="1.84" data-track-index="9">Hold hands. Dance badly.</p>
+  <p id="cl06" class="cap clip" data-start="25.54" data-duration="3.14" data-track-index="9">Chat while you walk.</p>
+  <p id="cl07" class="cap clip" data-start="29.58" data-duration="5.36" data-track-index="9">Type a wish, like a picnic with fairy lights, and it appears in the park.</p>
+  <p id="cl08" class="cap clip" data-start="35.84" data-duration="5.77" data-track-index="9">At the Games sign, play hide and seek. Close your eyes, count, then go find them.</p>
+  <p id="cl09" class="cap clip" data-start="44.70" data-duration="4.02" data-track-index="9">Or turn into animals for a while.</p>
+  <p id="cl10" class="cap clip" data-start="49.62" data-duration="2.85" data-track-index="9">On the swings, one of you sits and the other pushes.</p>
+  <p id="cl11" class="cap clip" data-start="54.47" data-duration="2.82" data-track-index="9">Then race down the slide together.</p>
+  <p id="cl12" class="cap clip" data-start="58.19" data-duration="3.14" data-track-index="9">Fish at the pond. Tap when something bites.</p>
+  <p id="cl13" class="cap clip" data-start="62.44" data-duration="1.74" data-track-index="9">Pick a flower and give it to them.</p>
+  <p id="cl14" class="cap clip" data-start="66.29" data-duration="3.62" data-track-index="9">Out of ideas? The Sky guide suggests one.</p>
+  <p id="cl15" class="cap clip" data-start="70.81" data-duration="4.43" data-track-index="9">The sky follows your real time of day, and your real weather.</p>
+  <p id="cl16" class="cap clip" data-start="76.15" data-duration="4.25" data-track-index="9">Lie in the grass and watch the stars. Time together fills your hearts.</p>
+  <p id="cl17" class="cap clip" data-start="81.60" data-duration="1.74" data-track-index="9">Every evening ends with a postcard.</p>
+  <p id="cl18" class="cap clip" data-start="84.85" data-duration="3.79" data-track-index="9">Under Same Sky. Send them the link.</p>
+  <audio id="mix" src="assets/mix.wav" data-start="0" data-duration="90" data-track-index="20" data-volume="1"></audio>
+</div>
+<script>
+const tl = gsap.timeline({ paused: true });
+// captions follow the voice: in as she starts, out as she stops
+document.querySelectorAll('.cap').forEach((c) => {
+  const s = +c.dataset.start, d = +c.dataset.duration;
+  tl.fromTo(c, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, s);
+  tl.to(c, { opacity: 0, duration: 0.3, ease: 'power1.in' }, s + d - 0.32);
+});
+// the feature name, top left, for the whole shot
+document.querySelectorAll('.label').forEach((c) => {
+  const s = +c.dataset.start, d = +c.dataset.duration;
+  tl.fromTo(c, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, s + 0.1);
+  tl.to(c, { opacity: 0, duration: 0.25 }, s + d - 0.3);
+});
+tl.fromTo('#hl', { x: -60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: 'power2.out' }, 0);
+tl.fromTo('#hr', { x: 60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: 'power2.out' }, 0);
+tl.fromTo(['#tagL', '#tagR'], { opacity: 0 }, { opacity: 1, duration: 0.5 }, 0.4);
+tl.fromTo('#end', { opacity: 0 }, { opacity: 1, duration: 0.8, ease: 'power1.inOut' }, 84.50);
+tl.fromTo('#end .mark', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power2.out' }, 84.50 + 0.4);
+tl.fromTo('#end .url', { opacity: 0 }, { opacity: 1, duration: 0.6 }, 84.50 + 1.0);
+tl.fromTo('#end .small', { opacity: 0 }, { opacity: 1, duration: 0.6 }, 84.50 + 1.4);
+tl.set({}, {}, 90);
+window.__timelines = window.__timelines || {}; window.__timelines['main'] = tl;
+</script>
+</body>
+</html>
