@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Under Same Sky · A small park for two people who live far apart</title>
     <meta name="description" content="A 3D park in the browser for two people who live far apart. Meet, chat, call, play as animals and watch the stars together. No sign-up." />
-    <meta property="og:image" content="/shots/chat.jpg" />
+    <meta property="og:image" content="https://undersamesky.dev/shots/chat.jpg" />
+    <meta property="og:title" content="Under Same Sky" />
+    <meta property="og:description" content="A small 3D park in the browser for two people who live far apart." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet" />
@@ -16,8 +18,9 @@
       <nav class="nav">
         <a class="brand" href="/">Under Same Sky</a>
         <div class="nav-links">
-          <a href="#demo">Demo</a>
-          <a href="#features">Features</a>
+          <a href="#video">Demo</a>
+          <a href="#how">How it works</a>
+          <a href="#places">Places</a>
           <a href="#judges">For judges</a>
         </div>
         <a class="nav-play" href="/world.html">Play now</a>
@@ -47,8 +50,26 @@
     </header>
 
     <main>
-      <section class="demo" aria-label="Demo video">
-        <video src="/demo.mp4" controls playsinline preload="metadata" style="width:100%;max-width:960px;display:block;margin:0 auto;border-radius:16px"></video>
+      <section id="problem" class="problem" aria-labelledby="problem-title">
+        <div class="problem-grid">
+          <h2 id="problem-title" data-reveal>A video call is a window. It isn't a place.</h2>
+          <div class="problem-copy">
+            <p data-reveal style="--i: 1">When you love someone in another city, you talk through screens. You can see each other, but you can't take a walk together, sit on a bench or point at the sky and say "look".</p>
+            <p data-reveal style="--i: 2">Most online games don't help. They are built around winning, and they ask both people to be gamers with accounts and installs.</p>
+            <p class="answer" data-reveal style="--i: 3"><strong>Under Same Sky is a shared place to be together.</strong> One link, no sign-up, nothing to win. Open it during your call and spend the evening side by side.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="video" class="video" aria-labelledby="video-title">
+        <div class="head" data-reveal>
+          <h2 id="video-title">Watch the 34-second demo</h2>
+          <p class="sub">Recorded in the game. No sound needed: the captions tell the story.</p>
+        </div>
+        <div class="frame video-frame" data-reveal>
+          <div class="bar"><i></i><i></i><i></i><span>Under Same Sky · demo</span></div>
+          <video src="/demo.mp4" poster="/shots/demo-poster.jpg" controls playsinline muted preload="none" width="1920" height="1080"></video>
+        </div>
       </section>
 
       <section id="demo" class="tour" aria-labelledby="demo-title">
@@ -57,12 +78,12 @@
           <p class="sub">Five steps, all real screens from the game.</p>
         </div>
         <div class="tour-grid">
-          <ol class="steps" role="tablist" aria-label="Demo steps">
-            <li><button role="tab" aria-selected="true" data-shot="maker"><b>1</b><span><strong>Make yourself</strong>Choose him or her, then skin, hair and clothes. Your person sees the look you picked.</span><i class="bar-fill"></i></button></li>
-            <li><button role="tab" aria-selected="false" data-shot="chat"><b>2</b><span><strong>Meet in the park</strong>Share a six-letter code. Your messages show up above your heads.</span><i class="bar-fill"></i></button></li>
-            <li><button role="tab" aria-selected="false" data-shot="live"><b>3</b><span><strong>Call your person</strong>Tap Call, they tap Answer, and you hear each other while you walk.</span><i class="bar-fill"></i></button></li>
-            <li><button role="tab" aria-selected="false" data-shot="animals"><b>4</b><span><strong>Play as animals</strong>Turn into wolves, foxes, swans or otters and do what they do together.</span><i class="bar-fill"></i></button></li>
-            <li><button role="tab" aria-selected="false" data-shot="postcard"><b>5</b><span><strong>Keep the evening</strong>Imagine things into the park, then watch the stars. The AI writes a postcard of your day.</span><i class="bar-fill"></i></button></li>
+          <ol class="steps" aria-label="Demo steps">
+            <li><button aria-current="step" data-shot="maker"><b>1</b><span><strong>Make yourself</strong>Choose him or her, then skin, hair and clothes. Your person sees the look you picked.</span><i class="bar-fill"></i></button></li>
+            <li><button data-shot="chat"><b>2</b><span><strong>Meet in the park</strong>Share a six-letter code. Your messages show up above your heads.</span><i class="bar-fill"></i></button></li>
+            <li><button data-shot="live"><b>3</b><span><strong>Call your person</strong>Tap Call, they tap Answer, and you hear each other while you walk.</span><i class="bar-fill"></i></button></li>
+            <li><button data-shot="animals"><b>4</b><span><strong>Play as animals</strong>Turn into wolves, foxes, swans or otters and do what they do together.</span><i class="bar-fill"></i></button></li>
+            <li><button data-shot="postcard"><b>5</b><span><strong>Keep the evening</strong>Imagine things into the park, then watch the stars. The AI writes a postcard of your day.</span><i class="bar-fill"></i></button></li>
           </ol>
           <div class="frame tour-frame" data-reveal>
             <div class="bar"><i></i><i></i><i></i><span>undersamesky.dev</span></div>
@@ -77,6 +98,56 @@
         </div>
       </section>
 
+      <section id="how" class="how" aria-labelledby="how-title">
+        <div class="head" data-reveal>
+          <h2 id="how-title">How it works</h2>
+          <p class="sub">Your two browsers connect to each other directly. There is no game server, and no server keeps your chat, calls or postcards. Postcards stay on your device.</p>
+        </div>
+        <div class="flow" data-reveal aria-hidden="true">
+          <div class="node you"><span>🧑</span><strong>Your browser</strong><small>Rome · 13° partly cloudy</small></div>
+          <div class="wire">
+            <i class="pkt" style="--d: 0s">💬</i><i class="pkt back" style="--d: 0.9s">🤗</i><i class="pkt" style="--d: 1.8s">📞</i><i class="pkt back" style="--d: 2.7s">🐾</i>
+            <em>direct WebRTC connection</em>
+          </div>
+          <div class="node them"><span>👩</span><strong>Their browser</strong><small>Their city, their sky</small></div>
+        </div>
+        <ol class="how-steps">
+          <li data-reveal style="--i: 0"><b>1</b><h3>Open a link</h3><p>No app, no account. The game runs in any modern browser, on a laptop or a phone held sideways.</p></li>
+          <li data-reveal style="--i: 1"><b>2</b><h3>Share a six-letter code</h3><p>A small PeerJS server introduces the two browsers to each other. After that it steps out of the way.</p></li>
+          <li data-reveal style="--i: 2"><b>3</b><h3>Play over a direct line</h3><p>Movement, hugs, chat, games and the voice call travel straight between you over WebRTC, encrypted.</p></li>
+          <li data-reveal style="--i: 3"><b>4</b><h3>See your real sky</h3><p>Your time-zone city sets the sun, the moon and the current weather. There is no GPS or location prompt: only the city name is looked up for the weather.</p></li>
+        </ol>
+        <div class="ai-box" data-reveal>
+          <span>✨</span>
+          <div>
+            <h3>Where the AI comes in</h3>
+            <p>Type a wish like "a picnic with fairy lights" and Google Gemini turns it into objects in your park. At night it writes a short postcard about what you did together. Every answer is checked and trimmed before it reaches the game, and if the AI is slow, a built-in fallback keeps both working.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="places" class="places" aria-labelledby="places-title">
+        <div class="places-grid">
+          <div>
+            <div class="head" data-reveal>
+              <h2 id="places-title">Places to go together</h2>
+              <p class="sub">The park is small on purpose: walking over to each other is part of it.</p>
+            </div>
+            <ul class="place-list">
+              <li data-reveal style="--i: 0"><span>🌅</span><div><h3>The sunset bench</h3><p>Sit side by side and watch the sun sink into the sea.</p></div></li>
+              <li data-reveal style="--i: 1"><span>🎣</span><div><h3>The fishing pond</h3><p>Cast a line together and see who pulls out a carp, or an old boot.</p></div></li>
+              <li data-reveal style="--i: 2"><span>🛝</span><div><h3>The playground</h3><p>Swing while your person pushes you, or go down the slide.</p></div></li>
+              <li data-reveal style="--i: 3"><span>🏡</span><div><h3>The house</h3><p>Walk in and look around the bedroom, living room, kitchen and washroom.</p></div></li>
+              <li data-reveal style="--i: 4"><span>🎲</span><div><h3>The games sign</h3><p>Start hide and seek, or turn into a pair of animals, by the path crossing.</p></div></li>
+            </ul>
+          </div>
+          <figure class="map" data-reveal style="--i: 2">
+            <img src="/shots/map.jpg" alt="The park map from the game, with the house, swings, sunset bench, fishing pond and the sea" width="380" height="380" loading="lazy" />
+            <figcaption>The map in the corner of the game shows where you both are.</figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section id="features" class="features" aria-labelledby="features-title">
         <div class="head" data-reveal>
           <h2 id="features-title">Video calls let you see each other. This gives you somewhere to go.</h2>
@@ -84,11 +155,25 @@
         <ul class="cards">
           <li data-reveal style="--i: 0"><span>🔗</span><h3>Live rooms</h3><p>Two players, one code, no accounts. It runs peer to peer in the browser.</p></li>
           <li data-reveal style="--i: 1"><span>📞</span><h3>Chat and voice</h3><p>Messages appear as speech bubbles. One tap starts a voice call.</p></li>
-          <li data-reveal style="--i: 2"><span>🤖</span><h3>AI partner</h3><p>Playing alone? An AI partner walks with you, answers and joins the games.</p></li>
+          <li data-reveal style="--i: 2"><span>🤖</span><h3>AI partner</h3><p>Playing alone? An AI partner walks with you, joins the games and sends you little messages.</p></li>
           <li data-reveal style="--i: 3"><span>✨</span><h3>Imagine</h3><p>Type a wish and the AI adds it to your park. At night it writes your postcard.</p></li>
-          <li data-reveal style="--i: 4"><span>🌤</span><h3>Your real sky</h3><p>The sun, moon and weather follow your city's real time and forecast.</p></li>
+          <li data-reveal style="--i: 4"><span>🌤</span><h3>Your real sky</h3><p>The sun, moon and weather follow your city's real time and current weather.</p></li>
           <li data-reveal style="--i: 5"><span>🐾</span><h3>Games for two</h3><p>Hide and seek, and Us as animals, at the Games sign by the path.</p></li>
         </ul>
+      </section>
+
+      <section id="faq" class="faq" aria-labelledby="faq-title">
+        <div class="head" data-reveal>
+          <h2 id="faq-title">Questions</h2>
+        </div>
+        <div class="faq-list">
+          <details data-reveal><summary>Do we need accounts or an app?</summary><p>No. Open the link in a browser. One of you creates a room and shares the six-letter code, and the other joins with it.</p></details>
+          <details data-reveal><summary>Is our chat or voice call stored anywhere?</summary><p>No. Messages and audio travel straight between your two browsers, encrypted, and are not saved on any server. The microphone turns on only when you press Call or Answer, and only the person in your room can call you.</p></details>
+          <details data-reveal><summary>What if my person is offline?</summary><p>Play with the AI partner. It walks with you, sends you little messages, plays the games and keeps you company until they are back.</p></details>
+          <details data-reveal><summary>Does it work on a phone?</summary><p>Yes, held sideways. There is an on-screen joystick, and slower phones get a lighter mode automatically. A simple 2D park is there for very old devices.</p></details>
+          <details data-reveal><summary>What does "your real sky" mean?</summary><p>The game reads your city from your browser's time zone, then shows the real position of the sun and moon and the live weather there. When your person joins, a 3D Earth shows both cities and how far apart you are.</p></details>
+          <details data-reveal><summary>Can we play from different countries?</summary><p>Yes, that is who it is for. Most home Wi-Fi networks connect directly. Some mobile data and strict school or office networks block direct connections; if that happens, the game tells you, and joining from home Wi-Fi usually fixes it.</p></details>
+        </div>
       </section>
 
       <section id="judges" class="judges" aria-labelledby="judges-title">
