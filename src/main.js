@@ -1,5 +1,6 @@
 import Peer from 'peerjs';
 import { startSound, toggleMute, isMuted } from './sound.js';
+import { showMeetMap } from './meetmap.js';
 import { sanitizeImagine, sanitizeItems, fallbackImagine, fallbackPostcard } from '../lib/sanitize.js';
 import { sanitizeLook, DEFAULTS, SKINS, HAIR_COLORS, CLOTH_COLORS, HAIR, TOPS, BOTTOMS } from '../lib/look.js';
 
@@ -403,7 +404,7 @@ function wire(conn) {
     them.el.hidden = false;
     status('Together 💛');
     say(them, 'Hi you 💛');
-    send({ t: 'hello', items: state.items, x: me.x, y: me.y });
+    send({ t: 'hello', items: state.items, x: me.x, y: me.y, place: view?.whereAmI?.() });
     send({ t: 'look', look: myLook });
   });
   conn.on('data', onData);
@@ -429,6 +430,7 @@ function onData(m) {
   } else if (m.t === 'hello') {
     if (!state.items.length) addItems(sanitizeItems(m.items, 100));
     if (Number.isFinite(m.x)) [them.x, them.y] = [m.x, m.y];
+    if (m.place && view?.whereAmI) showMeetMap(view.whereAmI(), { lat: +m.place.lat, lon: +m.place.lon, city: m.place.city, country: m.place.country });
   } else if (m.t === 'postcard' && typeof m.text === 'string') showPostcard(m.text.slice(0, 400));
   else if (m.t === 'look') view?.setLook('them', sanitizeLook(m.look));
   else if (m.t === 'game') games?.onData(m);

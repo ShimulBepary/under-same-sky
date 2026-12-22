@@ -117,7 +117,7 @@ async function loadRealSky() {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome';
     const city = tz.split('/').pop().replace(/_/g, ' ');
     const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(city)}`)).json();
-    if (g.results?.[0]) Object.assign(geo, { lat: g.results[0].latitude, lon: g.results[0].longitude, city: g.results[0].name });
+    if (g.results?.[0]) Object.assign(geo, { lat: g.results[0].latitude, lon: g.results[0].longitude, city: g.results[0].name, country: g.results[0].country });
     const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m`)).json();
     const c = w.current, code = c.weather_code;
     Object.assign(weather, {
@@ -1002,6 +1002,7 @@ export function anim(who, kind) {
   Object.assign(P[who], { anim: kind, t: 0 });
 }
 export const loaded = ready;
+export const whereAmI = () => ({ ...geo }); // time-zone city only, shared with your partner for the "connecting from" map
 
 const focus = new THREE.Vector3(), camGoal = new THREE.Vector3();
 let time = 0, frontFade = 1;
