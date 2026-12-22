@@ -641,6 +641,7 @@ const ready = (async () => {
   place(lantern, HOUSE.x - 2.6, HOUSE.z - 2, 0.5);
   place(pit, -5, 5);
   addCircle(-5, 5, 0.75, 0.4);
+  benchSrc = bench;
   place(bench, 2.6, 10, -Math.PI / 2);
   place(bench, -2.6, 15, Math.PI / 2);
   place(bench, HOUSE.x, HOUSE.z - 2.3, 0);
@@ -847,11 +848,17 @@ export function addPond(x, z, r) {
   const water = mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshStandardMaterial({ color: 0x24505e, roughness: 0.06, metalness: 0.2 }), x, 0.03, z);
   water.rotation.x = -Math.PI / 2;
   water.castShadow = false;
+  pondSolid = { cx: x, cz: z, r: r - 0.1, top: 99 }; // people can't walk on water (swimming animals can: setPondOpen)
+  solids.push(pondSolid);
   const rim = mesh(new THREE.TorusGeometry(r, 0.22, 8, 56), mat.stone, x, 0.04, z);
   rim.rotation.x = -Math.PI / 2;
   rim.scale.z = 0.5;
 }
-let bushSrc;
+let bushSrc, benchSrc, pondSolid;
+export const setPondOpen = (open) => pondSolid && (pondSolid.top = open ? -1 : 99);
+export function addBench(x, z, rot) {
+  ready.then(() => place(benchSrc, x, z, rot));
+}
 export function addBush(x, z) {
   ready.then(() => place(bushSrc, x, z, rnd(0, 6), 1.4));
 }
@@ -981,9 +988,9 @@ export function update(me, them, showThem, dt) {
     let rx = 0;
     if (p.anim === 'kiss' && p.t < 0.9) rx = 0.18 * Math.sin((p.t / 0.9) * Math.PI);
     else if (p.anim === 'fall' && p.t < 1.4) rx = Math.PI / 2 * Math.min(1, Math.sin(Math.min(1, p.t / 1.4) * Math.PI) * 1.6);
-    else if (!((p.anim === 'hug' && p.t < 1.3) || (p.anim === 'dance' && p.t < 3))) p.anim = null;
+    else if (!((p.anim === 'hug' && p.t < 1.3) || (p.anim === 'dance' && p.t < 3) || (p.anim === 'sit' && !moving))) p.anim = null;
     p.body.rotation.set(rx, 0, 0);
-    const act = close && key === 'me' ? 'talk' : p.anim;
+    const act = p.anim === 'sit' ? 'sit' : close && key === 'me' ? 'talk' : p.anim;
     p.body.position.y = 0;
     if (!p.beast) p.av.update(dt, p.spd, Math.abs(a.vh || 0) > 0.5, act);
     const b = p.beast; // animal limbs: legs swing, wings flap, caterpillar ripples

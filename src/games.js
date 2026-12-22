@@ -7,6 +7,11 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export const SIGN = { x: -3.5, z: -1.2 }; // the games signpost, by the path crossing
 export const POND = { x: -13, z: 13, r: 4.5 };
+export const FISH = { x: -7.6, z: 13 }; // fishing spot on the pond's east bank
+export const SUNSET = { x: -25, z: 2 }; // bench on the west edge, facing where the sun goes down
+const FISHES = [['🐟', 'a carp', 3], ['🐠', 'a goldfish', 4], ['🐡', 'a pufferfish', 6], ['🦐', 'a tiny shrimp', 2], ['👢', 'an old boot', 1]];
+const rnd = (a, b) => a + Math.random() * (b - a);
+const Lm = (m) => 500 + m / M; // metres -> logical units
 
 // places the AI partner hides (metres, plus height for the tower deck)
 const HIDE_SPOTS = [
@@ -87,7 +92,7 @@ const ROLL = ['wolf', 'fox', 'swan', 'otter', 'cat', 'caterpillar'];
 const BUSHES = [[-16, 9], [8, 12], [-8, -16], [14, 16], [-20, 12], [20, -6]];
 
 export function init(c) {
-  const { me, them, state, heart, toast, say, send, status, log, dist, view } = c;
+  const { me, them, state, heart, toast, say, send, status, log, dist, view, float } = c;
   const g = { mode: null, t: 0 };
   const panel = $('#games'), quest = $('#quest'), cover = $('#cover');
   const meM = () => [(me.x - 500) * M, (me.y - 500) * M];
@@ -95,6 +100,44 @@ export function init(c) {
 
   view.addSign(SIGN.x, SIGN.z);
   view.addPond(POND.x, POND.z, POND.r);
+  view.addBench?.(SUNSET.x, SUNSET.z, -Math.PI / 2);
+  const spot = $('#spot'), spotP = spot.querySelector('p'), spotB = spot.querySelector('button');
+  let spotKind = null;
+  spotB.addEventListener('click', () => {
+    if (them.el.hidden) return toast('Your person is not here yet');
+    start({ game: spotKind }, true);
+  });
+
+  // ---------- corner map ----------
+  const map = $('#minimap'), mc = map.getContext('2d');
+  function drawMap() {
+    const S = map.width, k = S / 68, X = (m) => S / 2 + m * k;
+    mc.clearRect(0, 0, S, S);
+    mc.fillStyle = '#8fd06a';
+    mc.fillRect(0, 0, S, S);
+    mc.fillStyle = '#5fae5a'; // hedge
+    mc.fillRect(X(-33), X(-33), 66 * k, 2.6 * k);
+    mc.fillRect(X(-33), X(30.4), 66 * k, 2.6 * k);
+    mc.fillRect(X(-33), X(-33), 2.6 * k, 66 * k);
+    mc.fillRect(X(30.4), X(-33), 2.6 * k, 66 * k);
+    mc.fillStyle = '#f1dcb4'; // paths
+    mc.fillRect(X(-1.2), X(-4.5), 2.4 * k, 27 * k);
+    mc.fillRect(X(-12), X(-5.2), 24 * k, 2.4 * k);
+    mc.fillStyle = '#5bb8e8'; // pond
+    mc.beginPath(); mc.arc(X(POND.x), X(POND.z), POND.r * k, 0, 7); mc.fill();
+    mc.fillStyle = '#c26a4a'; // house
+    mc.fillRect(X(-14.5), X(-12), 7 * k, 6 * k);
+    mc.font = `${S * 0.09}px system-ui`;
+    mc.textAlign = 'center';
+    mc.textBaseline = 'middle';
+    for (const [e, p] of [['🎲', SIGN], ['🎣', FISH], ['🌅', SUNSET]]) mc.fillText(e, X(p.x), X(p.z));
+    const dot = (a, c) => {
+      mc.fillStyle = c; mc.strokeStyle = '#fff'; mc.lineWidth = S * 0.018;
+      mc.beginPath(); mc.arc(X((a.x - 500) * M), X((a.y - 500) * M), S * 0.035, 0, 7); mc.fill(); mc.stroke();
+    };
+    if (!them.el.hidden) dot(them, '#4a7cf0');
+    dot(me, '#ff4f8b');
+  }
   BUSHES.forEach(([x, z]) => view.addBush?.(x, z));
 
   // ---------- games sign: walk up to it to choose a game ----------
@@ -109,7 +152,69 @@ export function init(c) {
     end(false);
     if (local) send({ t: 'game', ...setup, seeker: setup.seeker === 'me' ? 'you' : setup.seeker });
     if (setup.game === 'hide') hideStart(setup.seeker === 'me');
+    else if (setup.game === 'fish') fishStart();
+    else if (setup.game === 'sunset') sunsetStart(local ? -0.45 : 0.45); // the other person takes the other seat
     else becomeAnimal(setup.animal);
+  }
+
+  // ---------- fishing together ----------
+  function fishStart() {
+    Object.assign(g, { mode: 'fish', t: rnd(2, 5), bite: false, caught: 0, ai: rnd(6, 10) });
+    [me.tx, me.ty] = [Lm(FISH.x), Lm(FISH.z - 0.6)];
+    if (state.mode === 'solo') [them.tx, them.ty] = [Lm(FISH.x), Lm(FISH.z + 0.8)];
+    log('went fishing together');
+    render();
+  }
+  function reel() {
+    if (!g.bite) {
+      g.t = rnd(2, 5);
+      return toast('Too early, the fish swam off');
+    }
+    const [e, name, n] = pick(FISHES);
+    g.bite = false;
+    g.t = rnd(2.5, 6);
+    g.caught += 1;
+    float(e, me.x, me.y - 40, 2);
+    heart(n, `caught ${name}`);
+    send({ t: 'game', game: 'fish-catch', fish: e, name });
+    render();
+  }
+  function fishTick(real) {
+    g.t -= real;
+    if (!g.bite && g.t <= 0) {
+      Object.assign(g, { bite: true, t: 1.4 });
+      float('❗', me.x, me.y - 40, 1);
+      render();
+    } else if (g.bite && g.t <= 0) {
+      Object.assign(g, { bite: false, t: rnd(2, 5) });
+      toast('It got away… wait for the next bite');
+      render();
+    }
+    if (state.mode === 'solo' && (g.ai -= real) <= 0) {
+      g.ai = rnd(7, 12);
+      const [e, name] = pick(FISHES);
+      float(e, them.x, them.y - 40, 2);
+      toast(`Your partner caught ${name} ${e}`);
+    }
+  }
+
+  // ---------- sunset bench: sit together ----------
+  function sunsetStart(seat) {
+    Object.assign(g, { mode: 'sunset', sat: false, t: 0, seat });
+    [me.x, me.y, me.tx, me.ty] = [Lm(SUNSET.x + 1), Lm(SUNSET.z + seat), Lm(SUNSET.x), Lm(SUNSET.z + seat)];
+    if (state.mode === 'solo') [them.x, them.y, them.tx, them.ty] = [Lm(SUNSET.x + 1), Lm(SUNSET.z + 0.45), Lm(SUNSET.x), Lm(SUNSET.z + 0.45)];
+    render();
+  }
+  function sunsetTick(real) {
+    if (me.tx == null && !g.sat) {
+      g.sat = true;
+      view.anim('me', 'sit');
+      if (state.mode === 'solo') view.anim('them', 'sit');
+      heart(10, 'watching the sunset together');
+      log('sat together at sunset');
+    }
+    if (g.sat && state.mode === 'solo' && them.tx == null) view.anim('them', 'sit');
+    if (g.sat && Math.hypot(me.x - Lm(SUNSET.x), me.y - Lm(SUNSET.z + g.seat)) > 12) end(); // walked off the bench
   }
   function end(say = true) {
     g.mode = null;
@@ -119,6 +224,7 @@ export function init(c) {
     them.el.style.opacity = '';
     view.setAnimal('me', null);
     view.setAnimal('them', null);
+    view.setPondOpen?.(false);
     me.el.querySelector('.label').textContent = 'You';
     if (say) status(state.mode === 'solo' ? 'Playing with an AI partner' : 'Together 💛');
   }
@@ -188,6 +294,7 @@ export function init(c) {
     Object.assign(g, { mode: 'animals', animal: id, done: a.tasks.map(() => false), prog: a.tasks.map(() => 0), seen: new Set() });
     view.setAnimal('me', id);
     view.setAnimal('them', id);
+    view.setPondOpen?.(['swan', 'otter', 'fox', 'wolf', 'cat', 'caterpillar', 'butterfly'].includes(id)); // animals may swim
     me.el.querySelector('.label').textContent = `You · ${a.one}`;
     log(`became ${a.name}`);
     toast(`${a.emoji} You are both ${a.name}! ${a.intro}`);
@@ -239,6 +346,24 @@ export function init(c) {
       const p = document.createElement('p');
       p.textContent = g.phase === 'hide' ? (g.iSeek ? 'Eyes closed…' : `Hide! ${Math.ceil(g.t)} s`) : `${Math.ceil(g.t)} s left`;
       quest.append(h, p, endBtn());
+    } else if (g.mode === 'fish') {
+      quest.innerHTML = '';
+      const h = document.createElement('h3');
+      h.textContent = g.bite ? '❗ A bite!' : '🎣 Fishing together';
+      const p = document.createElement('p');
+      p.textContent = g.bite ? 'Reel it in, quick!' : `Wait for a bite… ${g.caught} caught`;
+      const b = document.createElement('button');
+      b.textContent = g.bite ? '🎣 Reel in!' : '🎣 Reel in';
+      b.className = g.bite ? 'bite' : '';
+      b.onclick = reel;
+      quest.append(h, p, b, endBtn());
+    } else if (g.mode === 'sunset') {
+      quest.innerHTML = '';
+      const h = document.createElement('h3');
+      h.textContent = '🌅 Sunset bench';
+      const p = document.createElement('p');
+      p.textContent = 'Sitting together, looking west where the sun goes down. Walk away to stand up.';
+      quest.append(h, p, endBtn());
     } else if (g.mode === 'animals') {
       const a = ANIMALS[g.animal];
       quest.innerHTML = '';
@@ -261,16 +386,27 @@ export function init(c) {
     return b;
   }
 
-  let renderT = 0, lastM = meM(), lastT = performance.now();
+  let renderT = 0, mapT = 1, lastM = meM(), lastT = performance.now();
   return {
     tick(dt) {
       const [mx, mz] = meM();
       panel.hidden = !!g.mode || Math.hypot(mx - SIGN.x, mz - SIGN.z) > 2.6;
+      const atFish = Math.hypot(mx - FISH.x, mz - FISH.z) < 2.6, atSun = Math.hypot(mx - SUNSET.x, mz - SUNSET.z) < 2.8;
+      spot.hidden = !!g.mode || !(atFish || atSun);
+      if (!spot.hidden && spotKind !== (atFish ? 'fish' : 'sunset')) {
+        spotKind = atFish ? 'fish' : 'sunset';
+        spotP.textContent = atFish ? 'The pond is full of fish' : 'A bench facing the sunset';
+        spotB.textContent = atFish ? '🎣 Fish together' : '🌅 Sit and watch the sunset';
+      }
+      map.hidden = g.mode === 'hide'; // no map in hide and seek: no peeking
+      if (!map.hidden && (mapT += dt) > 0.1) (mapT = 0), drawMap();
       const moving = Math.hypot(mx - lastM[0], mz - lastM[1]) > 0.001;
       lastM = [mx, mz];
       const now = performance.now(), real = Math.min(1, (now - lastT) / 1000); // timers follow the clock, not the frame rate
       lastT = now;
       if (g.mode === 'hide') hideTick(real);
+      else if (g.mode === 'fish') fishTick(real);
+      else if (g.mode === 'sunset') sunsetTick(real);
       else if (g.mode === 'animals') {
         animalTick(dt, {
           close: dist(me, them) < 50,
@@ -289,6 +425,7 @@ export function init(c) {
     // returns true when the game drives the AI partner this frame
     bot(dt, moveToward) {
       if (g.mode === 'hide') return g.iSeek ? true : aiSeek(dt, moveToward);
+      if (g.mode === 'fish' || g.mode === 'sunset') return moveToward(them, dt), true;
       if (g.mode === 'animals') {
         // the AI animal sticks close to you so "together" tasks work
         [them.tx, them.ty] = [me.x + 35, me.y + 10];
@@ -302,6 +439,8 @@ export function init(c) {
       if (m.game === 'hide') start({ game: 'hide', seeker: m.seeker === 'you' ? 'me' : 'them' }, false);
       else if (m.game === 'animals' && ANIMALS[m.animal]) start({ game: 'animals', animal: m.animal }, false);
       else if (m.game === 'hide-over' && g.mode === 'hide') hideOver(!!m.found, true);
+      else if (m.game === 'fish' || m.game === 'sunset') start({ game: m.game }, false);
+      else if (m.game === 'fish-catch' && g.mode === 'fish') toast(`Your person caught ${String(m.name).slice(0, 30)} ${String(m.fish).slice(0, 4)}`);
       else if (m.game === 'stop') end();
     },
   };

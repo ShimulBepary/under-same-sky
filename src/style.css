@@ -199,3 +199,11 @@ body.making .controls, body.making #stick, body.making .hud .status { visibility
   body[data-mode='3d'] .card h1 { font-size: 1.8rem; }
   body[data-mode='3d'] .lede { font-size: 0.85rem; }
 }
+
+/* corner map: where you are in the park */
+.minimap { position: fixed; top: 64px; left: 12px; width: 150px; height: 150px; z-index: 3000; border-radius: 22px; border: 3px solid #fff; box-shadow: 0 8px 24px #0004; background: #8fd06a; pointer-events: none; }
+.minimap[hidden] { display: none; }
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) { .minimap { width: 96px; height: 96px; top: 48px; left: 8px; border-radius: 16px; } }
+.quest button.bite { background: #ff4f8b; color: #fff; animation: bite 0.4s ease-in-out infinite alternate; }
+@keyframes bite { to { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .quest button.bite { animation: none; } }

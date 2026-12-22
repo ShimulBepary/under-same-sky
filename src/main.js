@@ -459,7 +459,7 @@ function begin(mode) {
   }
 }
 // ---------- character creator (3D): first visit opens it before the park; 👤 Look reopens it ----------
-const LOOK_KEY = 'samesky.look';
+const LOOK_KEY = 'samesky.look.anime';
 let myLook;
 try {
   myLook = sanitizeLook(JSON.parse(localStorage.getItem(LOOK_KEY)) ?? DEFAULTS.him);
